@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ink">#2E3192</color>
+    <color name="ink_deep">#1B1D5C</color>
+    <color name="paper">#FBF8F3</color>
+    <color name="splash_background">#FBF8F3</color>
+    <color name="splash_icon_background">#2E3192</color>
+</resources>

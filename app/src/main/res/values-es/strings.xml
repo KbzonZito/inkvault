@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gallery_title">Inkvault</string>
+    <string name="gallery_subtitle">Dibuja a mano, guárdalo en Obsidian</string>
+    <string name="gallery_empty_title">Aún no hay dibujos</string>
+    <string name="gallery_empty_body">Empieza un lienzo en blanco. Conectar tu bóveda de Obsidian llega en una próxima versión.</string>
+    <string name="gallery_connect_vault">Conectar bóveda</string>
+    <string name="gallery_new_drawing">Nuevo dibujo</string>
+    <string name="coming_soon">Muy pronto</string>
+
+    <string name="editor_back">Volver a la galería</string>
+    <string name="editor_undo">Deshacer</string>
+    <string name="editor_redo">Rehacer</string>
+    <string name="editor_hint">Pellizca para hacer zoom y arrastra con dos dedos para moverte. Dibujar llega en la próxima versión.</string>
+    <string name="editor_reset_view">Restablecer vista</string>
+    <string name="tool_select">Seleccionar</string>
+    <string name="tool_pen">Lápiz</string>
+    <string name="tool_shapes">Formas</string>
+    <string name="tool_arrow">Flecha</string>
+    <string name="tool_text">Texto</string>
+    <string name="tool_eraser">Borrador</string>
+
+    <string name="settings">Ajustes</string>
+    <string name="settings_back">Volver</string>
+    <string name="settings_appearance">Apariencia</string>
+    <string name="settings_theme">Tema</string>
+    <string name="theme_system">Sistema</string>
+    <string name="theme_light">Claro</string>
+    <string name="theme_dark">Oscuro</string>
+    <string name="settings_dynamic_color">Colores del fondo</string>
+    <string name="settings_dynamic_color_summary">Usa los colores de tu fondo de pantalla</string>
+    <string name="settings_accent">Color de acento</string>
+    <string name="settings_language">Idioma</string>
+    <string name="language_system">Sistema</string>
+    <string name="settings_hand">Mano con la que escribes</string>
+    <string name="settings_hand_summary">Pone los botones donde los alcanza tu mano libre</string>
+    <string name="hand_right">Derecha</string>
+    <string name="hand_left">Izquierda</string>
+    <string name="settings_haptics">Vibración</string>
+    <string name="settings_haptics_summary">Una respuesta sutil al cambiar de herramienta</string>
+    <string name="settings_about">Acerca de</string>
+    <string name="settings_version">Versión %1$s</string>
+    <string name="settings_source">Código abierto bajo GPL-3.0</string>
+</resources>

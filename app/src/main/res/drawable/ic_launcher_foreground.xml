@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Gota de tinta sobre un trazo a mano alzada -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FBF8F3"
+        android:pathData="M54,25 C54,25 40.5,42.5 40.5,52.5 C40.5,60 46.5,66 54,66 C61.5,66 67.5,60 67.5,52.5 C67.5,42.5 54,25 54,25 Z" />
+    <path android:fillColor="#2E3192" android:fillAlpha="0.35"
+        android:pathData="M47.5,51 C47.5,47 50,43 52,40.5 C50.5,44 49.5,48 50.5,52.5 C51,55 49,56 47.8,54 C47.6,53 47.5,52 47.5,51 Z" />
+    <path android:strokeColor="#FBF8F3" android:strokeWidth="4"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M33,79 C38,73.5 43,84 49,78.5 C55,73 59,83.5 65,78.5 C69,75 72,76 75,78" />
+</vector>

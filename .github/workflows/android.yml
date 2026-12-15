@@ -1,0 +1,88 @@
+name: Android APK
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Install Android platform 37.1
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" >/dev/null
+
+      - name: Tests and lint
+        run: ./gradlew testDebugUnitTest lintDebug --no-daemon
+
+      - name: Restore signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        if: env.KEYSTORE_BASE64 != ''
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.p12"
+          echo "KEYSTORE_PATH=$RUNNER_TEMP/release.p12" >> "$GITHUB_ENV"
+
+      # Sin los secretos el APK usa una clave de debug y no se instala como actualización.
+      # Se arregla una vez con scripts/setup-signing.sh.
+      - name: Warn about missing signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        if: env.KEYSTORE_BASE64 == ''
+        run: echo "::warning::Sin secretos de firma; este APK usa una clave de debug. Corre scripts/setup-signing.sh."
+
+      # La etiqueta tiene que coincidir con appVersion de gradle.properties (scripts/release.sh hace ambas)
+      - name: Check version
+        id: version
+        run: |
+          VERSION=$(grep '^appVersion=' gradle.properties | cut -d= -f2)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF" == refs/tags/v* && "$GITHUB_REF_NAME" != "v$VERSION" ]]; then
+            echo "::error::La etiqueta $GITHUB_REF_NAME no coincide con la versión $VERSION"
+            exit 1
+          fi
+
+      - name: Build APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          if [[ "$GITHUB_REF" != refs/tags/v* ]]; then
+            export VERSION_SUFFIX="-dev.$GITHUB_RUN_NUMBER"
+          fi
+          ./gradlew assembleRelease --no-daemon
+          mv app/build/outputs/apk/release/app-release.apk "inkvault-${{ steps.version.outputs.version }}.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: inkvault-apk
+          path: inkvault-*.apk
+          retention-days: 14
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          section() {
+            awk -v v="$VERSION" '/^## / { p = index($0, "[" v "]") > 0; next } p' "$1"
+          }
+          # Inglés primero (idioma por defecto) y después español
+          { section CHANGELOG.en.md; printf '\n---\n\n**Español**\n'; section CHANGELOG.md; } > notes.md
+          gh release create "$GITHUB_REF_NAME" "inkvault-$VERSION.apk" \
+            --title "Inkvault $VERSION" --notes-file notes.md --latest
