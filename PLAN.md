@@ -1,6 +1,6 @@
-# Pizarra (nombre provisorio) — Hoja de ruta
+# Inkvault — Hoja de ruta
 
-> Estado: **plan**, nada implementado · Creado: 2026-12-15
+> Estado: **v0.0.1** (sin publicar), Fase 0 lista · Creado: 2026-12-15
 > Pizarra infinita nativa para Android con S Pen, estilo "a mano", que guarda directo en la bóveda de Obsidian como `.excalidraw.md` y abre los dibujos hechos en escritorio.
 
 Niveles de pensamiento (esfuerzo sugerido para Claude):
@@ -10,13 +10,13 @@ Niveles de pensamiento (esfuerzo sugerido para Claude):
 
 | Tema | Decisión |
 | --- | --- |
-| Plataforma | Android nativo: Kotlin + Jetpack Compose + Material 3 (Expressive). Sin WebView. |
-| Dispositivos objetivo | Galaxy Tab S9 (horizontal) y S24 Ultra, ambos con S Pen. minSdk 29 (lo pide el render de baja latencia), target/compile 36. |
+| Plataforma | Android nativo: Kotlin 2.5 + Jetpack Compose (BOM 2026.12) + Material 3, Navigation 3, DataStore, AGP 9.5 / Gradle 9.6. Sin WebView. |
+| Dispositivos objetivo | Galaxy Tab S9 (horizontal) y S24 Ultra, ambos con S Pen. minSdk 29 (lo pide el render de baja latencia), target 36, compile 37.1 (lo exige Material 3 1.5). |
 | Formato | `.excalidraw.md` compatible con el plugin Excalidraw de Obsidian. Se **abren y editan** los dibujos de escritorio. Lo que la app no sabe editar se conserva intacto. |
 | Bóveda | Obsidian Sync guarda la bóveda en una carpeta local del teléfono. La app pide esa carpeta una vez (Storage Access Framework) y lee/escribe ahí. |
 | Modelo | Igual que Bookloft: repo público GPL-3.0, APK firmado en GitHub Releases por tags, gratis + Pro/propinas, Play más adelante. |
 | Firma | La misma clave de Bookloft: `~/.config/biblioteca/release.p12`, alias `biblioteca`. Se reutiliza `setup-signing.sh` con el repo nuevo como argumento (la clave ya existe, solo sube los secretos). |
-| appId | `dev.martinvergara.pizarra`, fijo aunque cambie el nombre visible. |
+| Nombre | **Inkvault** (2026-12-15). appId `dev.martinvergara.pizarra`, fijo aunque cambie el nombre. La versión de desarrollo es `…pizarra.debug` ("Inkvault Dev") y convive con la instalada. |
 | Idiomas | Inglés (por defecto) y español. Idioma por app (Android 13+) y selector dentro de Ajustes. |
 | Tema | Claro, oscuro y "seguir al sistema"; color dinámico (Material You) o un color semilla a elección. |
 | Pruebas | Primero en los emuladores del Mac ("Telefono" y "Tablet", ya creados para Bookloft), luego APK local en tus equipos. Commits locales → tú confirmas → push/release. |
@@ -85,11 +85,20 @@ Claves técnicas:
 - **Animaciones**: transición compartida miniatura → editor, la barra se transforma al cambiar de herramienta, resortes en paneles, "atrás predictivo", vibración sutil al cambiar de herramienta.
 - **Personalizable**: tema y color, posición y orden de la barra, lápices favoritos (color + grosor + estilo), paleta propia, grosor y "nivel de mano alzada" (roughness) por defecto, fuente por defecto, cuadrícula, lienzo oscuro.
 
+## Probar en el Mac
+
+```bash
+scripts/dev.sh          # versión de desarrollo en el emulador "Telefono" (o el equipo conectado)
+scripts/dev.sh Tablet   # en el emulador "Tablet"
+scripts/build-apk.sh    # APK firmado de prueba en builds/, se instala encima de la app
+scripts/release.sh X.Y.Z
+```
+
 ## Fases
 
 | Fase | Contenido | Nivel | Estado |
 | --- | --- | --- | --- |
-| 0 | **Base**: proyecto Gradle (Kotlin, Compose, M3, catálogo de versiones), tema claro/oscuro/sistema + color dinámico, i18n EN/ES, navegación galería ↔ editor ↔ ajustes (vacíos), firma con la clave de Bookloft, repo en GitHub, CI (tests + APK firmado + release por tags), scripts `apk` / `release`, CHANGELOG ES/EN, licencia | 🟡 | Próxima |
+| 0 | **Base**: proyecto Gradle (Kotlin, Compose, M3, catálogo de versiones), tema claro/oscuro/sistema + color dinámico, i18n EN/ES, navegación galería ↔ editor ↔ ajustes (vacíos), firma con la clave de Bookloft, repo en GitHub, CI (tests + APK firmado + release por tags), scripts `apk` / `release`, CHANGELOG ES/EN, licencia | 🟡 | ✅ Falta crear el repo en GitHub y subir los secretos de firma |
 | 1 | **Lienzo y lápiz (prueba técnica)**: entrada lápiz/dedo/palma, Ink en vivo con transformación de cámara, pan/zoom infinito, port de perfect-freehand, comparar trazo en vivo vs. definitivo, medir latencia en tu S24/Tab S9, botón del S Pen | 🔴 | |
 | 2 | **Formato Excalidraw**: modelo de escena con JSON original, LZString, lector/escritor `.excalidraw.md` (comprimido y legible, Text Elements, Embedded Files), tests de ida y vuelta con tus dibujos reales | 🔴 | |
 | 3 | **Dibujo "a mano"**: port de rough.js con `seed` (rectángulo, elipse, rombo, línea, flecha con puntas, rellenos, trazo discontinuo/punteado, esquinas redondeadas), texto con Excalifont/Virgil, imágenes de la bóveda, tests de paridad contra rough.js en Node. Meta: abrir un dibujo de escritorio y que se vea igual | 🟠 | |
@@ -114,12 +123,6 @@ Cada fase termina con un APK de prueba instalable y una entrada en el CHANGELOG.
 
 ## Pendiente de decidir
 
-- **Nombre** (inglés). Propuestas, por verificar en Play e INAPI:
-  - **Linework**: el trazo como protagonista; sobrio.
-  - **Scrawl**: "garabatear"; calza con el estilo a mano.
-  - **Inkvault**: tinta + bóveda (guiño a Obsidian).
-  - **Margins**: lo que anotas al margen; corto y amable.
-  - **Drafty**: bocetos rápidos; juguetón.
-- **Nombre del repo** en GitHub (sugerencia: el nombre elegido en minúsculas).
+- Revisar **Inkvault** en Play e INAPI antes de publicar en Play.
 - **Qué es Pro** (Fase 8).
 - Necesito **2–3 dibujos `.excalidraw.md` de escritorio** con formas, flechas, texto, trazos e imagen para los tests de la Fase 2. Dime en qué carpeta de tu bóveda están.
