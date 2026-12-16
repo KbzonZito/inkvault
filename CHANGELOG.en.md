@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-16
+
 - Draw with the S Pen at very low latency (androidx.ink). Fingers move and zoom; the palm is ignored while the pen is near. Without a pen, fingers draw too.
 - Hold the S Pen button to erase (or lasso-select, your choice in Settings). Tap with two fingers to undo, three to redo.
 - Tools: pen and highlighter, rectangle, ellipse and diamond, arrows and lines that stick to shapes, text (also inside shapes), eraser, and lasso selection to move, resize, rotate, duplicate, reorder and delete.

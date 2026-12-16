@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-16
+
 - Dibuja con el S Pen con muy baja latencia (androidx.ink). Los dedos mueven y hacen zoom; la palma se ignora mientras el lápiz está cerca. Sin lápiz, los dedos también dibujan.
 - Mantén el botón del S Pen para borrar (o seleccionar con lazo, a elección en Ajustes). Toca con dos dedos para deshacer y con tres para rehacer.
 - Herramientas: lápiz y resaltador, rectángulo, elipse y rombo, flechas y líneas que se unen a las formas, texto (también dentro de formas), borrador y selección con lazo para mover, escalar, rotar, duplicar, ordenar y eliminar.
