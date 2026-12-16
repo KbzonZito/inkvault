@@ -234,6 +234,18 @@ fun SettingsScreen(onBack: () -> Unit, onUpdate: ((AppSettings) -> AppSettings) 
                     onChange = { on -> update { s -> s.copy(grid = on) } },
                 )
                 SwitchRow(
+                    title = stringResource(R.string.settings_snap),
+                    summary = stringResource(R.string.settings_snap_summary),
+                    checked = settings.snapToGrid,
+                    onChange = { on -> update { s -> s.copy(snapToGrid = on) } },
+                )
+                SwitchRow(
+                    title = stringResource(R.string.settings_recognize),
+                    summary = stringResource(R.string.settings_recognize_summary),
+                    checked = settings.shapeRecognition,
+                    onChange = { on -> update { s -> s.copy(shapeRecognition = on) } },
+                )
+                SwitchRow(
                     title = stringResource(R.string.settings_auto_hide),
                     summary = stringResource(R.string.settings_auto_hide_summary),
                     checked = settings.autoHideUi,

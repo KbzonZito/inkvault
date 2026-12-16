@@ -149,7 +149,8 @@ data class Element(
         /** 8 alphanumeric characters, like the Obsidian plugin: its `^id` text blocks need exactly 8. */
         fun newId(): String = buildString { repeat(8) { append(idAlphabet.random()) } }
 
-        fun fromJson(json: JsonObject): Element {
+        fun fromJson(source: JsonObject): Element {
+            val json = repairRoundness(source)
             val type = json.str("type") ?: "unknown"
             return Element(
                 id = json.str("id") ?: newId(),
@@ -205,6 +206,26 @@ data class Element(
             )
         }
 
+        /**
+         * Inkvault 0.1.0 wrote `roundness.type` over the element's `type` (a number) and left
+         * `roundness` empty. Rounded rectangles used 3, rounded diamonds and lines 2.
+         */
+        private fun repairRoundness(json: JsonObject): JsonObject {
+            val t = json["type"] as? JsonPrimitive ?: return json
+            if (t.isString) return json
+            val n = t.intOrNull ?: return json
+            val hasPoints = json["points"] is JsonArray
+            val fixed = when {
+                n == RoundnessType.ADAPTIVE && !hasPoints -> ElementType.RECTANGLE
+                hasPoints -> if ((json["endArrowhead"] as? JsonPrimitive)?.isString == true || (json["startArrowhead"] as? JsonPrimitive)?.isString == true || json.containsKey("elbowed")) ElementType.ARROW else ElementType.LINE
+                else -> ElementType.DIAMOND
+            }
+            val out = LinkedHashMap<String, JsonElement>(json)
+            out["type"] = JsonPrimitive(fixed)
+            out["roundness"] = JsonObject(mapOf("type" to JsonPrimitive(n)))
+            return JsonObject(out)
+        }
+
         private fun JsonObject.toBinding(): Binding? {
             val id = str("elementId") ?: return null
             return Binding(id, dbl("focus") ?: 0.0, dbl("gap") ?: 0.0, this)
@@ -229,10 +250,8 @@ data class Element(
         if (!out.containsKey("groupIds") || groupIds.isNotEmpty()) put("groupIds", JsonArray(groupIds.map { JsonPrimitive(it) }))
         if (!out.containsKey("frameId")) put("frameId", JsonNull)
         put("roundness", roundness?.let { r ->
-            JsonObject(buildMap {
-                put("type", JsonPrimitive(r.type))
-                r.value?.let { put("value", num(it)) }
-            })
+            // Not buildMap { put(...) }: the local put above would win and overwrite the element's type
+            JsonObject(listOfNotNull("type" to JsonPrimitive(r.type), r.value?.let { "value" to num(it) }).toMap())
         } ?: JsonNull)
         put("seed", JsonPrimitive(seed))
         put("version", JsonPrimitive(version))

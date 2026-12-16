@@ -57,7 +57,8 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun thumbKey(ref: DrawingRef) = "${ref.uri.hashCode()}_${ref.lastModified}_${if (dark) "d" else "l"}"
+    // Bump the version when rendering changes, so old cached thumbnails are redrawn
+    private fun thumbKey(ref: DrawingRef) = "v2_${ref.uri.hashCode()}_${ref.lastModified}_${if (dark) "d" else "l"}"
 
     /** Renders the thumbnail once and keeps it in memory and on disk, keyed by modification time. */
     fun requestThumbnail(ref: DrawingRef) {

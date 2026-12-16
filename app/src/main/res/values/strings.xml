@@ -82,7 +82,7 @@
     <string name="menu_export_png">Share as PNG</string>
     <string name="menu_export_svg">Share as SVG</string>
     <string name="menu_fit">Fit drawing to screen</string>
-    <string name="menu_gestures">Two fingers move and zoom. Tap with two fingers to undo, three to redo. Hold the S Pen button to erase. Tap the selected tool again for its options.</string>
+    <string name="menu_gestures">Two fingers move and zoom. Tap with two fingers to undo, three to redo. Hold the S Pen button to erase. Hold the pen still at the end of a stroke to make it a clean shape. Tap the selected tool again for its options.</string>
     <string name="menu_hide_grid">Hide grid</string>
     <string name="menu_rename">Rename</string>
     <string name="menu_select_all">Select all</string>
@@ -151,4 +151,19 @@
     <string name="settings_auto_hide">Fade controls while drawing</string>
     <string name="settings_auto_hide_summary">Keeps buttons out of sight of the stroke</string>
     <string name="settings_support">Buy me a coffee</string>
+    <string name="props_eraser">Eraser</string>
+    <string name="eraser_partial">Only what I touch</string>
+    <string name="eraser_whole">Whole strokes</string>
+    <string name="props_favorites">Favorite pens</string>
+    <string name="props_favorite_remove">Remove favorite</string>
+    <string name="action_copy">Copy</string>
+    <string name="copied">Copied. Paste it here or in Excalidraw</string>
+    <string name="menu_paste">Paste</string>
+    <string name="paste_empty">Nothing to paste</string>
+    <string name="menu_snap_on">Snap to grid</string>
+    <string name="menu_snap_off">Stop snapping to grid</string>
+    <string name="settings_snap">Snap to grid</string>
+    <string name="settings_snap_summary">Shapes, arrows and moved items line up with the grid</string>
+    <string name="settings_recognize">Shape recognition</string>
+    <string name="settings_recognize_summary">Hold the pen still at the end of a stroke to turn it into a clean line, arrow, rectangle, ellipse or diamond</string>
 </resources>

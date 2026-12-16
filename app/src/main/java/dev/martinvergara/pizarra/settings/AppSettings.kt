@@ -38,6 +38,26 @@ enum class PenButton { Eraser, Select }
 /** Canvas colors: follow the app theme (dark inverts like Excalidraw does), or always light/dark. */
 enum class CanvasTheme { FollowApp, Light, Dark }
 
+/** A saved pen: kind (pen or highlighter), color and width, one tap away in the pen options. */
+data class PenPreset(val highlighter: Boolean, val color: String, val width: Double) {
+    fun encode() = "${if (highlighter) "h" else "p"}|$color|$width"
+
+    companion object {
+        fun decode(s: String): PenPreset? {
+            val parts = s.split('|')
+            if (parts.size != 3) return null
+            return PenPreset(parts[0] == "h", parts[1], parts[2].toDoubleOrNull() ?: return null)
+        }
+
+        val defaults = listOf(
+            PenPreset(false, "#1e1e1e", 1.0),
+            PenPreset(false, "#1971c2", 1.0),
+            PenPreset(false, "#e03131", 1.0),
+            PenPreset(true, "#fab005", 4.0),
+        )
+    }
+}
+
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.System,
     val dynamicColor: Boolean = true,
@@ -55,6 +75,9 @@ data class AppSettings(
     val autoHideUi: Boolean = true,
     val exportSvg: Boolean = false,
     val onboarded: Boolean = false,
+    val shapeRecognition: Boolean = true,
+    val snapToGrid: Boolean = false,
+    val penPresets: List<PenPreset> = PenPreset.defaults,
 )
 
 val LocalAppSettings = staticCompositionLocalOf { AppSettings() }
@@ -79,6 +102,9 @@ class SettingsRepository(private val context: Context) {
         val autoHideUi = booleanPreferencesKey("auto_hide_ui")
         val exportSvg = booleanPreferencesKey("export_svg")
         val onboarded = booleanPreferencesKey("onboarded")
+        val shapeRecognition = booleanPreferencesKey("shape_recognition")
+        val snapToGrid = booleanPreferencesKey("snap_to_grid")
+        val penPresets = stringPreferencesKey("pen_presets")
     }
 
     private fun read(p: Preferences): AppSettings {
@@ -100,6 +126,9 @@ class SettingsRepository(private val context: Context) {
             autoHideUi = p[Keys.autoHideUi] ?: d.autoHideUi,
             exportSvg = p[Keys.exportSvg] ?: d.exportSvg,
             onboarded = p[Keys.onboarded] ?: d.onboarded,
+            shapeRecognition = p[Keys.shapeRecognition] ?: d.shapeRecognition,
+            snapToGrid = p[Keys.snapToGrid] ?: d.snapToGrid,
+            penPresets = p[Keys.penPresets]?.let { v -> v.split(';').filter { it.isNotBlank() }.mapNotNull(PenPreset::decode) } ?: d.penPresets,
         )
     }
 
@@ -120,6 +149,9 @@ class SettingsRepository(private val context: Context) {
         p[Keys.autoHideUi] = s.autoHideUi
         p[Keys.exportSvg] = s.exportSvg
         p[Keys.onboarded] = s.onboarded
+        p[Keys.shapeRecognition] = s.shapeRecognition
+        p[Keys.snapToGrid] = s.snapToGrid
+        p[Keys.penPresets] = s.penPresets.joinToString(";") { it.encode() }
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map(::read)

@@ -7,6 +7,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,6 +53,7 @@ import dev.martinvergara.pizarra.editor.Style
 import dev.martinvergara.pizarra.editor.Tool
 import dev.martinvergara.pizarra.render.Colors
 import dev.martinvergara.pizarra.scene.ElementType
+import dev.martinvergara.pizarra.settings.PenPreset
 import dev.martinvergara.pizarra.scene.FontFamily as XFont
 
 /**
@@ -59,7 +61,13 @@ import dev.martinvergara.pizarra.scene.FontFamily as XFont
  * them without precision; sections appear only when they apply.
  */
 @Composable
-fun PropertiesPanel(state: EditorState, onClose: () -> Unit, redraw: () -> Unit) {
+fun PropertiesPanel(
+    state: EditorState,
+    onClose: () -> Unit,
+    redraw: () -> Unit,
+    presets: List<PenPreset> = emptyList(),
+    onPresetsChange: (List<PenPreset>) -> Unit = {},
+) {
     val selected = state.selectedElements
     val types = if (selected.isNotEmpty()) selected.map { it.type }.toSet() else when (state.tool) {
         Tool.Pen -> setOf(ElementType.FREEDRAW)
@@ -87,15 +95,45 @@ fun PropertiesPanel(state: EditorState, onClose: () -> Unit, redraw: () -> Unit)
             Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            if (selected.isEmpty() && state.tool == Tool.Eraser) {
+                Section(R.string.props_eraser) {
+                    Chip(stringResource(R.string.eraser_partial), state.eraserPartial) { state.eraserPartial = true }
+                    Chip(stringResource(R.string.eraser_whole), !state.eraserPartial) { state.eraserPartial = false }
+                }
+                return@Column
+            }
             if (types.isEmpty()) {
                 Text(stringResource(R.string.props_nothing), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 return@Column
             }
             // Kind of tool
             if (selected.isEmpty()) when (state.tool) {
-                Tool.Pen -> Section(R.string.props_kind) {
-                    Chip(stringResource(R.string.pen_pen), state.penKind == PenKind.Pen) { state.penKind = PenKind.Pen }
-                    Chip(stringResource(R.string.pen_highlighter), state.penKind == PenKind.Highlighter) { state.penKind = PenKind.Highlighter }
+                Tool.Pen -> {
+                    Section(R.string.props_favorites) {
+                        val current = PenPreset(state.penKind == PenKind.Highlighter, style.strokeColor, style.strokeWidth)
+                        presets.forEachIndexed { i, preset ->
+                            PresetChip(
+                                preset,
+                                selected = preset.highlighter == current.highlighter && preset.color.equals(current.color, true) && preset.width == current.width,
+                                onClick = {
+                                    state.penKind = if (preset.highlighter) PenKind.Highlighter else PenKind.Pen
+                                    state.updateStyle { s -> s.copy(strokeColor = preset.color, strokeWidth = preset.width) }
+                                    redraw()
+                                },
+                                onRemove = { onPresetsChange(presets.filterIndexed { j, _ -> j != i }) },
+                            )
+                        }
+                        if (presets.none { it == current } && presets.size < 8) {
+                            ChipBox(false, onClick = { onPresetsChange(presets + current) }) {
+                                Text("+", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.semantics { contentDescription = "add" }.widthIn(min = 18.dp))
+                            }
+                        }
+                    }
+                    Section(R.string.props_kind) {
+                        Chip(stringResource(R.string.pen_pen), state.penKind == PenKind.Pen) { state.penKind = PenKind.Pen }
+                        Chip(stringResource(R.string.pen_highlighter), state.penKind == PenKind.Highlighter) { state.penKind = PenKind.Highlighter }
+                    }
                 }
                 Tool.Shapes -> Section(R.string.props_kind) {
                     Chip(stringResource(R.string.shape_rectangle), state.shapeKind == ShapeKind.Rectangle) { state.shapeKind = ShapeKind.Rectangle }
@@ -181,6 +219,32 @@ fun PropertiesPanel(state: EditorState, onClose: () -> Unit, redraw: () -> Unit)
                     steps = 8,
                 )
             }
+        }
+    }
+}
+
+/** A saved pen: a stroke sample in its color and width. Tap to use, long-press to remove. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun PresetChip(preset: PenPreset, selected: Boolean, onClick: () -> Unit, onRemove: () -> Unit) {
+    val bg by animateColorAsState(if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest, label = "preset")
+    val color = Color(Colors.parse(preset.color))
+    val removeLabel = stringResource(R.string.props_favorite_remove)
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = bg,
+        border = if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
+        modifier = Modifier
+            .clip(RoundedCornerShape(14.dp))
+            .combinedClickable(onClick = onClick, onLongClick = onRemove, onLongClickLabel = removeLabel, role = Role.RadioButton),
+    ) {
+        Canvas(Modifier.padding(horizontal = 12.dp, vertical = 14.dp).size(width = 34.dp, height = 16.dp)) {
+            val w = if (preset.highlighter) size.height * 0.9f else (1.5f + preset.width.toFloat() * 2.2f).dp.toPx().coerceAtMost(size.height * 0.6f)
+            val path = androidx.compose.ui.graphics.Path().apply {
+                moveTo(w / 2, size.height * 0.7f)
+                cubicTo(size.width * 0.3f, -size.height * 0.1f, size.width * 0.6f, size.height * 1.1f, size.width - w / 2, size.height * 0.3f)
+            }
+            drawPath(path, color.copy(alpha = if (preset.highlighter) 0.45f else 1f), style = Stroke(width = w, cap = StrokeCap.Round))
         }
     }
 }

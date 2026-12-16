@@ -11,7 +11,10 @@ import dev.martinvergara.pizarra.scene.Element
 import dev.martinvergara.pizarra.scene.ElementType
 import dev.martinvergara.pizarra.scene.Scene
 import dev.martinvergara.pizarra.scene.Vec
+import dev.martinvergara.pizarra.scene.arrOrNull
 import dev.martinvergara.pizarra.scene.dist
+import dev.martinvergara.pizarra.scene.objOrNull
+import dev.martinvergara.pizarra.scene.str
 import dev.martinvergara.pizarra.scene.outlineIntersection
 import dev.martinvergara.pizarra.scene.rotate
 import dev.martinvergara.pizarra.scene.rotatedBounds
@@ -73,6 +76,9 @@ class EditorState(initial: Scene, val metrics: TextMetrics) {
     var penStyle by mutableStateOf(Style.pen)
     var highlighterStyle by mutableStateOf(Style.highlighter)
     var style by mutableStateOf(Style())
+    /** Partial erases only the touched part of pen strokes; Stroke erases whole elements. */
+    var eraserPartial by mutableStateOf(true)
+    var snapToGrid = false
 
     /** Bumped whenever the drawing changes and needs saving. */
     var revision by mutableIntStateOf(0)
@@ -274,24 +280,128 @@ class EditorState(initial: Scene, val metrics: TextMetrics) {
     }
 
     fun duplicateSelection() {
-        val sel = selectedElements
-        if (sel.isEmpty()) return
+        if (selection.isEmpty()) return
         val ids = expandWithBound(selection)
-        val idMap = ids.associateWith { Element.newId() }
-        val copies = scene.elements.filter { it.id in ids && !it.isDeleted }.map { e ->
+        val copies = cloneWithNewIds(scene.elements.filter { it.id in ids && !it.isDeleted }, 20.0, 20.0)
+        commit(scene.elements + copies, copies.filter { it.containerId == null }.map { it.id }.toSet())
+    }
+
+    /** Copies with fresh ids, links between them kept and links outside them dropped. */
+    private fun cloneWithNewIds(source: List<Element>, dx: Double, dy: Double): List<Element> {
+        val idMap = source.associate { it.id to Element.newId() }
+        val groupMap = source.flatMap { it.groupIds }.distinct().associateWith { Element.newId() }
+        return source.map { e ->
             e.copy(
                 id = idMap.getValue(e.id),
-                x = e.x + 20, y = e.y + 20,
+                x = e.x + dx, y = e.y + dy,
                 seed = Element.newSeed(), version = 1, versionNonce = Element.newSeed(), updated = System.currentTimeMillis(),
+                groupIds = e.groupIds.map { groupMap.getValue(it) },
                 containerId = e.containerId?.let { idMap[it] },
                 boundElements = e.boundElements?.mapNotNull { b -> idMap[b.id]?.let { BoundElement(it, b.type) } }?.ifEmpty { null },
                 startBinding = e.startBinding?.let { b -> idMap[b.elementId]?.let { b.copy(elementId = it) } },
                 endBinding = e.endBinding?.let { b -> idMap[b.elementId]?.let { b.copy(elementId = it) } },
                 markdownText = null,
-                raw = e.raw.let { r -> kotlinx.serialization.json.JsonObject(r - "index") },
+                raw = kotlinx.serialization.json.JsonObject(e.raw - "index"),
             )
         }
-        commit(scene.elements + copies, copies.filter { it.containerId == null }.map { it.id }.toSet())
+    }
+
+    // ---- clipboard, in the format Excalidraw itself uses, so it pastes into Obsidian too ----
+
+    fun selectionAsClipboard(): String? {
+        if (selection.isEmpty()) return null
+        val ids = expandWithBound(selection)
+        val elements = scene.elements.filter { it.id in ids && !it.isDeleted }
+        val fileIds = elements.mapNotNull { it.fileId }.toSet()
+        val files = kotlinx.serialization.json.JsonObject(scene.files.filterKeys { it in fileIds })
+        val json = kotlinx.serialization.json.buildJsonObject {
+            put("type", kotlinx.serialization.json.JsonPrimitive("excalidraw/clipboard"))
+            put("elements", kotlinx.serialization.json.JsonArray(elements.map { it.toJson() }))
+            put("files", files)
+        }
+        return json.toString()
+    }
+
+    /** Pastes Excalidraw elements, or plain text as a text element, centered at [at]. */
+    fun paste(text: String, at: Vec, textStyle: Style = style): Boolean {
+        val parsed = runCatching { kotlinx.serialization.json.Json.parseToJsonElement(text) as? kotlinx.serialization.json.JsonObject }.getOrNull()
+        val type = parsed?.str("type")
+        if (parsed != null && (type == "excalidraw/clipboard" || type == "excalidraw")) {
+            val source = parsed["elements"]?.arrOrNull()?.mapNotNull { it.objOrNull()?.let { o -> runCatching { Element.fromJson(o) }.getOrNull() } }
+                ?.filter { !it.isDeleted }.orEmpty()
+            if (source.isEmpty()) return false
+            val b = source.map { rotatedBounds(it) }.reduce { a, c -> a.union(c) }
+            val copies = cloneWithNewIds(source, at.x - b.center.x, at.y - b.center.y)
+            val files = parsed["files"]?.objOrNull()
+            if (files != null && files.isNotEmpty()) scene = scene.copy(files = kotlinx.serialization.json.JsonObject(scene.files + files))
+            commit(scene.elements + copies, copies.filter { it.containerId == null }.map { it.id }.toSet())
+            return true
+        }
+        val plain = text.trim()
+        if (plain.isEmpty()) return false
+        val (w, h) = metrics.measure(plain, textStyle.fontFamily, textStyle.fontSize, 1.25)
+        val e = textStyle.applyTo(
+            Element(id = Element.newId(), type = ElementType.TEXT, x = at.x - w / 2, y = at.y - h / 2, width = w, height = h,
+                text = plain, originalText = plain, lineHeight = 1.25),
+        )
+        commit(scene.elements + e, setOf(e.id))
+        return true
+    }
+
+    // ---- partial eraser ----
+
+    /**
+     * Cuts the parts of a pen stroke within [radius] of the eraser path. Returns null when the
+     * stroke is not touched, or the pieces that remain (maybe none).
+     */
+    fun eraseFromFreedraw(e: Element, path: List<Vec>, radius: Double): List<Element>? {
+        val pts = e.points.map { Vec(it.x + e.x, it.y + e.y) }
+        if (pts.isEmpty()) return null
+        val r = radius + e.strokeWidth * 2
+        val removed = BooleanArray(pts.size) { i -> distToPath(pts[i], path) < r }
+        val cut = BooleanArray(maxOf(0, pts.size - 1)) { i ->
+            removed[i] || removed[i + 1] || path.zipWithNext().any { (a, b) -> segmentDistance(pts[i], pts[i + 1], a, b) < r } ||
+                (path.size == 1 && distToSegment(path[0], pts[i], pts[i + 1]) < r)
+        }
+        if (removed.none { it } && cut.none { it }) return null
+        val pieces = ArrayList<Element>()
+        var run = ArrayList<Int>()
+        fun flush() {
+            if (run.size >= 2) {
+                val abs = run.map { pts[it] }
+                val pressures = if (e.pressures.size == pts.size) run.map { e.pressures[it] } else emptyList()
+                val id = if (pieces.isEmpty()) e.id else Element.newId()
+                pieces.add(withAbsolutePoints(e, abs).copy(id = id, pressures = pressures, seed = if (pieces.isEmpty()) e.seed else Element.newSeed(), boundElements = null).bumped())
+            }
+            run = ArrayList()
+        }
+        for (i in pts.indices) {
+            if (removed[i]) { flush(); continue }
+            if (run.isNotEmpty() && cut[i - 1]) flush()
+            run.add(i)
+        }
+        flush()
+        return pieces
+    }
+
+    private fun distToPath(p: Vec, path: List<Vec>): Double =
+        if (path.size == 1) dist(p, path[0]) else path.zipWithNext().minOf { (a, b) -> distToSegment(p, a, b) }
+
+    private fun segmentDistance(a: Vec, b: Vec, c: Vec, d: Vec): Double =
+        minOf(minOf(distToSegment(a, c, d), distToSegment(b, c, d)), minOf(distToSegment(c, a, b), distToSegment(d, a, b)))
+            .let { if (segmentsCross(a, b, c, d)) 0.0 else it }
+
+    private fun segmentsCross(a: Vec, b: Vec, c: Vec, d: Vec): Boolean {
+        fun cross(o: Vec, p: Vec, q: Vec) = (p.x - o.x) * (q.y - o.y) - (p.y - o.y) * (q.x - o.x)
+        val d1 = cross(c, d, a); val d2 = cross(c, d, b); val d3 = cross(a, b, c); val d4 = cross(a, b, d)
+        return (d1 > 0) != (d2 > 0) && (d3 > 0) != (d4 > 0)
+    }
+
+    private fun distToSegment(p: Vec, a: Vec, b: Vec): Double {
+        val dx = b.x - a.x; val dy = b.y - a.y
+        val len = dx * dx + dy * dy
+        val t = if (len == 0.0) 0.0 else (((p.x - a.x) * dx + (p.y - a.y) * dy) / len).coerceIn(0.0, 1.0)
+        return kotlin.math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy))
     }
 
     fun bringToFront() = reorder { sel, rest -> rest + sel }

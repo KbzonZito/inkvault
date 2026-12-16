@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- Corregido: los rectángulos, rombos, flechas y líneas con esquinas redondeadas se guardaban dañados (aparecían como "Unknown" en Obsidian). Al abrir un dibujo afectado se repara solo; ábrelo y edítalo una vez para que se guarde bien.
+- Borrador parcial: borra solo la parte del trazo que tocas. En las opciones del borrador puedes volver a borrar trazos completos.
+- Reconocimiento de formas: deja el lápiz quieto al final de un trazo y se convierte en una línea, flecha, rectángulo, elipse o rombo limpios. Las flechas se unen a las formas. Se desactiva en Ajustes.
+- Imán a la cuadrícula: formas, flechas y lo que muevas se alinean con la cuadrícula. Se activa en el menú o en Ajustes.
+- Copiar y pegar en el formato de Excalidraw: copia una selección y pégala en otro dibujo, o en Excalidraw y Obsidian en el computador. El texto copiado de otras apps se pega como texto.
+- Lápices favoritos: guarda combinaciones de lápiz, color y grosor y cámbialas con un toque desde las opciones del lápiz. Mantén pulsado para quitar uno.
+
 ## [0.1.0] - 2026-12-16
 
 - Dibuja con el S Pen con muy baja latencia (androidx.ink). Los dedos mueven y hacen zoom; la palma se ignora mientras el lápiz está cerca. Sin lápiz, los dedos también dibujan.

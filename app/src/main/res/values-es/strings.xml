@@ -79,7 +79,7 @@
     <string name="menu_export_png">Compartir como PNG</string>
     <string name="menu_export_svg">Compartir como SVG</string>
     <string name="menu_fit">Ajustar dibujo a la pantalla</string>
-    <string name="menu_gestures">Dos dedos mueven y hacen zoom. Toca con dos dedos para deshacer y con tres para rehacer. Mantén el botón del S Pen para borrar. Toca otra vez la herramienta elegida para ver sus opciones.</string>
+    <string name="menu_gestures">Dos dedos mueven y hacen zoom. Toca con dos dedos para deshacer y con tres para rehacer. Mantén el botón del S Pen para borrar. Deja el lápiz quieto al final de un trazo para convertirlo en una forma limpia. Toca otra vez la herramienta elegida para ver sus opciones.</string>
     <string name="menu_hide_grid">Ocultar cuadrícula</string>
     <string name="menu_rename">Renombrar</string>
     <string name="menu_select_all">Seleccionar todo</string>
@@ -148,4 +148,19 @@
     <string name="settings_auto_hide">Atenuar controles al dibujar</string>
     <string name="settings_auto_hide_summary">Aparta los botones de la vista mientras trazas</string>
     <string name="settings_support">Invítame un café</string>
+    <string name="props_eraser">Borrador</string>
+    <string name="eraser_partial">Solo lo que toco</string>
+    <string name="eraser_whole">Trazos completos</string>
+    <string name="props_favorites">Lápices favoritos</string>
+    <string name="props_favorite_remove">Quitar favorito</string>
+    <string name="action_copy">Copiar</string>
+    <string name="copied">Copiado. Pégalo aquí o en Excalidraw</string>
+    <string name="menu_paste">Pegar</string>
+    <string name="paste_empty">No hay nada para pegar</string>
+    <string name="menu_snap_on">Imán a la cuadrícula</string>
+    <string name="menu_snap_off">Quitar imán a la cuadrícula</string>
+    <string name="settings_snap">Imán a la cuadrícula</string>
+    <string name="settings_snap_summary">Formas, flechas y lo que muevas se alinean con la cuadrícula</string>
+    <string name="settings_recognize">Reconocer formas</string>
+    <string name="settings_recognize_summary">Deja el lápiz quieto al final de un trazo para convertirlo en una línea, flecha, rectángulo, elipse o rombo limpios</string>
 </resources>

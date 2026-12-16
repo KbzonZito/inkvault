@@ -49,6 +49,7 @@ import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.ControlPointDuplicate
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Draw
 import androidx.compose.material.icons.outlined.FlipToBack
@@ -253,6 +254,8 @@ private fun Editor(vm: EditorViewModel, state: EditorState, onBack: () -> Unit, 
                 view.penButton = settings.penButton
                 view.showGrid = settings.grid
                 view.haptics = settings.haptics
+                view.shapeRecognition = settings.shapeRecognition
+                state.snapToGrid = settings.snapToGrid
                 view.accentColor = accent
                 view.gridColor = gridColor
                 view.redraw()
@@ -270,7 +273,14 @@ private fun Editor(vm: EditorViewModel, state: EditorState, onBack: () -> Unit, 
                 enter = fadeIn() + scaleIn(initialScale = 0.9f),
                 exit = fadeOut() + scaleOut(targetScale = 0.9f),
             ) {
-                SelectionActions(state, vertical, onStyle = { showProperties = !showProperties }, redraw = redraw)
+                SelectionActions(state, vertical, onStyle = { showProperties = !showProperties }, redraw = redraw, onCopy = {
+                    state.selectionAsClipboard()?.let { json ->
+                        val cm = context.getSystemService(android.content.ClipboardManager::class.java)
+                        cm.setPrimaryClip(android.content.ClipData.newPlainText("Excalidraw", json))
+                        // Android 13+ confirms copies itself
+                        if (android.os.Build.VERSION.SDK_INT < 33) android.widget.Toast.makeText(context, R.string.copied, android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                })
             }
         }
         val properties = @Composable {
@@ -279,7 +289,11 @@ private fun Editor(vm: EditorViewModel, state: EditorState, onBack: () -> Unit, 
                 enter = fadeIn() + expandVertically(expandFrom = Alignment.Bottom),
                 exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Bottom),
             ) {
-                PropertiesPanel(state, onClose = { showProperties = false }, redraw = redraw)
+                PropertiesPanel(
+                    state, onClose = { showProperties = false }, redraw = redraw,
+                    presets = settings.penPresets,
+                    onPresetsChange = { list -> onUpdateSettings { s -> s.copy(penPresets = list) } },
+                )
             }
         }
 
@@ -350,6 +364,15 @@ private fun Editor(vm: EditorViewModel, state: EditorState, onBack: () -> Unit, 
                 onSelectAll = { state.tool = Tool.Select; state.selectAll(); redraw() },
                 onFit = { canvasView?.fitToContent() },
                 onToggleGrid = { onUpdateSettings { s -> s.copy(grid = !s.grid) } },
+                onToggleSnap = { onUpdateSettings { s -> s.copy(snapToGrid = !s.snapToGrid) } },
+                onPaste = {
+                    val cm = context.getSystemService(android.content.ClipboardManager::class.java)
+                    val text = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
+                    val view = canvasView
+                    val pasted = text != null && view != null && state.paste(text, state.toScene(view.width / 2f, view.height / 2f))
+                    if (pasted) { state.tool = Tool.Select; redraw() }
+                    else android.widget.Toast.makeText(context, R.string.paste_empty, android.widget.Toast.LENGTH_SHORT).show()
+                },
                 onExportPng = {
                     scope.launch {
                         val bytes = vm.exportPng(canvasDark) ?: return@launch
@@ -457,11 +480,12 @@ private fun RoundButton(icon: ImageVector, label: String, onClick: () -> Unit) {
 private fun BackButton(onBack: () -> Unit) = RoundButton(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.editor_back), onBack)
 
 @Composable
-private fun SelectionActions(state: EditorState, vertical: Boolean, onStyle: () -> Unit, redraw: () -> Unit) {
+private fun SelectionActions(state: EditorState, vertical: Boolean, onStyle: () -> Unit, redraw: () -> Unit, onCopy: () -> Unit) {
     Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.secondaryContainer, shadowElevation = 4.dp) {
         val items = @Composable {
             IconButton(onClick = onStyle) { Icon(Icons.Outlined.Palette, stringResource(R.string.action_style)) }
-            IconButton(onClick = { state.duplicateSelection(); redraw() }) { Icon(Icons.Outlined.ContentCopy, stringResource(R.string.action_duplicate)) }
+            IconButton(onClick = onCopy) { Icon(Icons.Outlined.ContentCopy, stringResource(R.string.action_copy)) }
+            IconButton(onClick = { state.duplicateSelection(); redraw() }) { Icon(Icons.Outlined.ControlPointDuplicate, stringResource(R.string.action_duplicate)) }
             IconButton(onClick = { state.bringToFront(); redraw() }) { Icon(Icons.Outlined.FlipToFront, stringResource(R.string.action_front)) }
             IconButton(onClick = { state.sendToBack(); redraw() }) { Icon(Icons.Outlined.FlipToBack, stringResource(R.string.action_back)) }
             IconButton(onClick = { state.deleteSelection(); redraw() }) { Icon(Icons.Outlined.Delete, stringResource(R.string.action_delete), tint = MaterialTheme.colorScheme.error) }
@@ -509,6 +533,8 @@ private fun EditorMenu(
     onSelectAll: () -> Unit,
     onFit: () -> Unit,
     onToggleGrid: () -> Unit,
+    onToggleSnap: () -> Unit,
+    onPaste: () -> Unit,
     onExportPng: () -> Unit,
     onExportSvg: () -> Unit,
 ) {
@@ -525,12 +551,14 @@ private fun EditorMenu(
             } else {
                 Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
             }
+            MenuItem(stringResource(R.string.menu_paste)) { onPaste(); onDismiss() }
             MenuItem(stringResource(R.string.menu_rename)) { renaming = true }
             MenuItem(stringResource(R.string.menu_export_png)) { onExportPng(); onDismiss() }
             MenuItem(stringResource(R.string.menu_export_svg)) { onExportSvg(); onDismiss() }
             MenuItem(stringResource(R.string.menu_select_all)) { onSelectAll(); onDismiss() }
             MenuItem(stringResource(R.string.menu_fit)) { onFit(); onDismiss() }
             MenuItem(stringResource(if (settings.grid) R.string.menu_hide_grid else R.string.menu_show_grid)) { onToggleGrid(); onDismiss() }
+            MenuItem(stringResource(if (settings.snapToGrid) R.string.menu_snap_off else R.string.menu_snap_on)) { onToggleSnap(); onDismiss() }
             Text(
                 stringResource(R.string.menu_gestures),
                 style = MaterialTheme.typography.bodySmall,

@@ -1,6 +1,6 @@
 # Inkvault — Hoja de ruta
 
-> Estado: **v0.1.0**, Fases 0–7 listas (salvo lo marcado ⏳) · Creado: 2026-12-15
+> Estado: **v0.2.0**, Fases 0–7 listas (salvo lo marcado ⏳) · Creado: 2026-12-15
 > Pizarra infinita nativa para Android con S Pen, estilo "a mano", que guarda directo en la bóveda de Obsidian como `.excalidraw.md` y abre los dibujos hechos en escritorio.
 
 Niveles de pensamiento (esfuerzo sugerido para Claude):
@@ -102,10 +102,10 @@ scripts/release.sh X.Y.Z
 | 1 | **Lienzo y lápiz (prueba técnica)**: entrada lápiz/dedo/palma, Ink en vivo con transformación de cámara, pan/zoom infinito, port de perfect-freehand, comparar trazo en vivo vs. definitivo, medir latencia en tu S24/Tab S9, botón del S Pen | 🔴 | ✅ Rechazo de palma por proximidad del lápiz y FLAG_CANCELED. ⏳ Medir latencia en tu S24/Tab S9 |
 | 2 | **Formato Excalidraw**: modelo de escena con JSON original, LZString, lector/escritor `.excalidraw.md` (comprimido y legible, Text Elements, Embedded Files), tests de ida y vuelta con tus dibujos reales | 🔴 | ✅ Tests de ida y vuelta con un dibujo de muestra generado con las librerías reales. ⏳ Probar con tus dibujos de escritorio |
 | 3 | **Dibujo "a mano"**: port de rough.js con `seed` (rectángulo, elipse, rombo, línea, flecha con puntas, rellenos, trazo discontinuo/punteado, esquinas redondeadas), texto con Excalifont/Virgil, imágenes de la bóveda, tests de paridad contra rough.js en Node. Meta: abrir un dibujo de escritorio y que se vea igual | 🟠 | ✅ Paridad exacta con rough.js y perfect-freehand (tests) |
-| 4 | **Herramientas de edición**: seleccionar, mover, escalar, rotar, lazo, borrador, formas, flechas (unidas a formas), texto, propiedades, deshacer/rehacer, duplicar, copiar/pegar, orden adelante/atrás | 🟠 | ✅ ⏳ Copiar/pegar entre dibujos |
+| 4 | **Herramientas de edición**: seleccionar, mover, escalar, rotar, lazo, borrador, formas, flechas (unidas a formas), texto, propiedades, deshacer/rehacer, duplicar, copiar/pegar, orden adelante/atrás | 🟠 | ✅ Copiar/pegar en formato de Excalidraw |
 | 5 | **Bóveda y galería**: elegir carpeta, galería con miniaturas, crear/renombrar/mover/borrar (a la papelera de Obsidian `.trash`), autoguardado, conflictos con Obsidian Sync, recientes, abrir desde "compartir" | 🟠 | ✅ Abrir `.excalidraw.md` desde otras apps. ⏳ Mover entre carpetas, recientes |
-| 6 | **Pulido y personalización**: diseño para una mano y para tablet, mano dominante, lápices favoritos, animaciones, atrás predictivo, vibración, primera apertura guiada | 🟡 | ✅ ⏳ Lápices favoritos (hay lápiz y resaltador con estilo propio) |
-| 7 | **Exportar y extras**: SVG/PNG, compartir, exportar automático junto al `.md` (como el plugin), reconocer formas al dejar el lápiz quieto, cuadrícula con imán, borrador parcial | 🟡 | ✅ SVG/PNG, compartir, SVG automático al guardar. ⏳ Reconocer formas, imán a la cuadrícula, borrador parcial |
+| 6 | **Pulido y personalización**: diseño para una mano y para tablet, mano dominante, lápices favoritos, animaciones, atrás predictivo, vibración, primera apertura guiada | 🟡 | ✅ Lápices favoritos |
+| 7 | **Exportar y extras**: SVG/PNG, compartir, exportar automático junto al `.md` (como el plugin), reconocer formas al dejar el lápiz quieto, cuadrícula con imán, borrador parcial | 🟡 | ✅ SVG/PNG, compartir, SVG automático al guardar, reconocer formas, imán a la cuadrícula, borrador parcial |
 | 8 | **Pro y propinas**: como Bookloft (Ko-fi en la versión de GitHub, Play Billing después); definir qué es Pro | 🟠 | Más adelante |
 | 9 | **Publicación en Play** (si la quieres ahí) | 🟡 | Más adelante |
 

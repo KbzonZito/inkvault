@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- Fixed: rounded rectangles, diamonds, arrows and lines were saved broken (they showed as "Unknown" in Obsidian). Affected drawings are repaired when opened; open and edit one once to save it correctly.
+- Partial eraser: erases only the part of a stroke you touch. Switch back to erasing whole strokes in the eraser options.
+- Shape recognition: hold the pen still at the end of a stroke to turn it into a clean line, arrow, rectangle, ellipse or diamond. Arrows stick to shapes. Turn it off in Settings.
+- Snap to grid: shapes, arrows and moved items line up with the grid. Turn it on from the menu or in Settings.
+- Copy and paste in Excalidraw's format: copy a selection and paste it into another drawing, or into Excalidraw and Obsidian on your computer. Text copied from other apps pastes as text.
+- Favorite pens: save pen, color and width combinations and switch with one tap from the pen options. Long-press one to remove it.
+
 ## [0.1.0] - 2026-12-16
 
 - Draw with the S Pen at very low latency (androidx.ink). Fingers move and zoom; the palm is ignored while the pen is near. Without a pen, fingers draw too.

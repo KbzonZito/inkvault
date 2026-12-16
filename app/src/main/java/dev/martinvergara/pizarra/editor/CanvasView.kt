@@ -32,6 +32,7 @@ import dev.martinvergara.pizarra.scene.hitTest
 import dev.martinvergara.pizarra.scene.insideLasso
 import dev.martinvergara.pizarra.scene.intersectsPath
 import dev.martinvergara.pizarra.scene.rotate
+import dev.martinvergara.pizarra.scene.rotatedBounds
 import dev.martinvergara.pizarra.settings.PenButton
 import dev.martinvergara.pizarra.settings.StylusMode
 import kotlin.math.abs
@@ -62,6 +63,8 @@ class CanvasView(context: Context, private val state: EditorState, private val r
     var accentColor = 0xFF2E3192.toInt()
     var backgroundColorOverride: Int? = null
     var haptics = true
+    /** Hold the pen still at the end of a stroke to turn it into a clean shape. */
+    var shapeRecognition = true
 
     /** Called when a gesture that draws starts and stops, to fade the UI away while drawing. */
     var onDrawingChanged: (Boolean) -> Unit = {}
@@ -346,9 +349,16 @@ class CanvasView(context: Context, private val state: EditorState, private val r
     private inner class PenGesture : ToolGesture() {
         private var id: InProgressStrokeId? = null
         private var pointerId = 0
+        private val points = ArrayList<Vec>()
+        private var anchor = Vec(0.0, 0.0)
+        private val hold = Runnable { recognize() }
 
         override fun down(ev: MotionEvent) {
             pointerId = ev.getPointerId(0)
+            points.clear()
+            anchor = scenePoint(ev)
+            points.add(anchor)
+            scheduleHold()
             val s = if (state.penKind == PenKind.Highlighter) state.highlighterStyle else state.penStyle
             var argb = renderer.color(s.strokeColor)
             val alpha = ((s.opacity / 100.0) * ((argb ushr 24) and 0xFF)).roundToInt()
@@ -365,14 +375,66 @@ class CanvasView(context: Context, private val state: EditorState, private val r
             val index = ev.findPointerIndex(pointerId)
             if (index < 0) return
             ink.addToStroke(ev, pointerId, strokeId, null)
+            for (h in 0 until ev.historySize) points.add(state.toScene(ev.getHistoricalX(index, h), ev.getHistoricalY(index, h)))
+            val p = state.toScene(ev.getX(index), ev.getY(index))
+            points.add(p)
+            if (dist(p, anchor) * state.scale > 6 * density) {
+                anchor = p
+                scheduleHold()
+            }
+        }
+
+        private fun scheduleHold() {
+            removeCallbacks(hold)
+            if (shapeRecognition && state.penKind == PenKind.Pen) postDelayed(hold, HOLD_MS)
+        }
+
+        /** The pen stayed still: replace the stroke with the shape it looks like, if any. */
+        private fun recognize() {
+            val strokeId = id ?: return
+            if (gesture !== this) return
+            val result = ShapeRecognizer.recognize(points) ?: return
+            val pen = state.penStyle
+            val base = state.style.copy(strokeColor = pen.strokeColor, opacity = pen.opacity)
+            var elements = state.scene.elements
+            val added: Element
+            when (result) {
+                is ShapeRecognizer.Closed -> {
+                    val b = result.bounds
+                    added = base.applyTo(Element(id = Element.newId(), type = result.kind.type, x = b.minX, y = b.minY, width = b.width, height = b.height))
+                    elements = elements + added
+                }
+                is ShapeRecognizer.Line -> {
+                    val startTarget = state.bindableAt(result.start)
+                    val endTarget = state.bindableAt(result.end, exclude = startTarget?.id)
+                    var s = result.start
+                    var e = result.end
+                    endTarget?.let { e = state.snapToOutline(it, startTarget?.center() ?: s) }
+                    startTarget?.let { s = state.snapToOutline(it, endTarget?.center() ?: e) }
+                    val type = if (result.arrow) ElementType.ARROW else ElementType.LINE
+                    var el = base.applyTo(Element(id = Element.newId(), type = type, x = s.x, y = s.y, points = listOf(Vec(0.0, 0.0), Vec(0.0, 0.0))))
+                    if (!result.arrow) el = el.copy(startArrowhead = null, endArrowhead = null)
+                    else if (el.endArrowhead == null) el = el.copy(endArrowhead = "arrow")
+                    added = EditorState.withAbsolutePoints(el, listOf(s, e))
+                    elements = elements + added
+                    if (startTarget != null || endTarget != null) elements = state.bind(elements, added.id, startTarget?.id, endTarget?.id)
+                }
+            }
+            ink.cancelStroke(strokeId, null)
+            id = null
+            state.commit(elements)
+            if (haptics) performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+            layer.invalidate()
         }
 
         override fun up(ev: MotionEvent) {
+            removeCallbacks(hold)
             val strokeId = id ?: return
             ink.finishStroke(ev, pointerId, strokeId)
         }
 
         override fun cancel(ev: MotionEvent) {
+            removeCallbacks(hold)
             id?.let { ink.cancelStroke(it, ev) }
         }
     }
@@ -427,8 +489,11 @@ class CanvasView(context: Context, private val state: EditorState, private val r
     private inner class EraserGesture : ToolGesture() {
         private var last: Vec? = null
 
+        private val partial = state.eraserPartial
+
         override fun down(ev: MotionEvent) {
             erasing.clear(); eraserTrail.clear()
+            if (partial) state.begin()
             val p = scenePoint(ev)
             last = p
             eraserTrail.add(p)
@@ -451,21 +516,32 @@ class CanvasView(context: Context, private val state: EditorState, private val r
 
         private fun collect(path: List<Vec>) {
             val radius = 8 / state.zoom
+            var cuts: HashMap<String, List<Element>>? = null
             for (e in state.scene.elements) {
                 if (e.isDeleted || e.id in erasing || e.locked) continue
                 if (intersectsPath(e, path, radius)) {
+                    if (partial && e.type == ElementType.FREEDRAW && e.angle == 0.0 && e.groupIds.isEmpty()) {
+                        // Only the touched part of a pen stroke goes
+                        state.eraseFromFreedraw(e, path, radius)?.let { (cuts ?: HashMap<String, List<Element>>().also { cuts = it })[e.id] = it }
+                        continue
+                    }
                     // Erasing text inside a shape erases the shape with it
                     erasing.add(e.containerId ?: e.id)
                 }
             }
+            cuts?.let { c -> state.setElements(state.scene.elements.flatMap { e -> c[e.id] ?: listOf(e) }) }
         }
 
         override fun up(ev: MotionEvent) {
             if (erasing.isNotEmpty()) state.delete(erasing.toSet())
+            if (partial) state.end()
             erasing.clear(); eraserTrail.clear()
         }
 
-        override fun cancel(ev: MotionEvent) { erasing.clear(); eraserTrail.clear() }
+        override fun cancel(ev: MotionEvent) {
+            if (partial) state.end()
+            erasing.clear(); eraserTrail.clear()
+        }
 
         override fun draw(canvas: Canvas) {
             if (eraserTrail.size < 2) return
@@ -484,7 +560,7 @@ class CanvasView(context: Context, private val state: EditorState, private val r
         private var element: Element? = null
 
         override fun down(ev: MotionEvent) {
-            start = scenePoint(ev)
+            start = snapPoint(scenePoint(ev))
             state.begin()
             val s = state.style
             val e = s.applyTo(Element(id = Element.newId(), type = state.shapeKind.type, x = start.x, y = start.y, width = 0.0, height = 0.0))
@@ -494,7 +570,7 @@ class CanvasView(context: Context, private val state: EditorState, private val r
 
         override fun move(ev: MotionEvent) {
             val e = element ?: return
-            val p = scenePoint(ev)
+            val p = snapPoint(scenePoint(ev))
             val updated = e.copy(x = min(start.x, p.x), y = min(start.y, p.y), width = abs(p.x - start.x), height = abs(p.y - start.y))
             element = updated
             state.setElements(state.scene.elements.map { if (it.id == e.id) updated else it })
@@ -533,6 +609,7 @@ class CanvasView(context: Context, private val state: EditorState, private val r
         override fun down(ev: MotionEvent) {
             start = scenePoint(ev)
             startTarget = state.bindableAt(start)
+            if (startTarget == null) start = snapPoint(start)
             state.begin()
             val e = state.style.applyTo(
                 Element(id = Element.newId(), type = state.linearKind.type, x = start.x, y = start.y, points = listOf(Vec(0.0, 0.0), Vec(0.0, 0.0))),
@@ -545,6 +622,7 @@ class CanvasView(context: Context, private val state: EditorState, private val r
             val e = element ?: return
             var end = scenePoint(ev)
             endTarget = state.bindableAt(end, exclude = startTarget?.id)
+            if (endTarget == null) end = snapPoint(end)
             var s = start
             endTarget?.let { end = state.snapToOutline(it, startTarget?.center() ?: s) }
             startTarget?.let { s = state.snapToOutline(it, if (endTarget != null) endTarget!!.center() else end) }
@@ -709,7 +787,18 @@ class CanvasView(context: Context, private val state: EditorState, private val r
             if (!moved && dist(p, start) * state.zoom < 4) return
             moved = true
             when (kind) {
-                1 -> state.moveFrom(origin, state.selection, p.x - start.x, p.y - start.y)
+                1 -> {
+                    var dx = p.x - start.x
+                    var dy = p.y - start.y
+                    if (state.snapToGrid) {
+                        // The selection's corner lands on the grid
+                        origin.filter { it.id in state.selection }.map { rotatedBounds(it) }.reduceOrNull { a, b -> a.union(b) }?.let { b ->
+                            dx = snap(b.minX + dx, GRID) - b.minX
+                            dy = snap(b.minY + dy, GRID) - b.minY
+                        }
+                    }
+                    state.moveFrom(origin, state.selection, dx, dy)
+                }
                 2 -> {
                     for (h in 0 until ev.historySize) lasso?.add(state.toScene(ev.getHistoricalX(h), ev.getHistoricalY(h)))
                     lasso?.add(p)
@@ -976,4 +1065,11 @@ class CanvasView(context: Context, private val state: EditorState, private val r
 
     @Suppress("unused")
     private fun snap(v: Double, step: Double) = floor(v / step + 0.5) * step
+
+    private fun snapPoint(p: Vec) = if (state.snapToGrid) Vec(snap(p.x, GRID), snap(p.y, GRID)) else p
+
+    private companion object {
+        const val GRID = 20.0
+        const val HOLD_MS = 550L
+    }
 }
