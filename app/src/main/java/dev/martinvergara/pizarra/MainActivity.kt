@@ -12,6 +12,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -25,11 +26,24 @@ import kotlinx.coroutines.launch
 
 // AppCompatActivity: lets the in-app language picker work on every Android version
 class MainActivity : AppCompatActivity() {
+    private var openUri by androidx.compose.runtime.mutableStateOf<String?>(null)
+
+    private fun handle(intent: android.content.Intent?) {
+        if (intent?.action == android.content.Intent.ACTION_VIEW || intent?.action == android.content.Intent.ACTION_EDIT) {
+            openUri = intent.data?.toString()
+        }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        handle(intent)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
         val repository = SettingsRepository(applicationContext)
+        if (savedInstanceState == null) handle(intent)
 
         setContent {
             val loaded: AppSettings? by repository.settings.collectAsStateWithLifecycle(initialValue = null)
@@ -51,6 +65,8 @@ class MainActivity : AppCompatActivity() {
                 InkvaultTheme(settings) {
                     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                         InkvaultApp(
+                            openUri = openUri,
+                            onUriConsumed = { openUri = null },
                             onUpdateSettings = { transform ->
                                 lifecycleScope.launch { repository.update(transform) }
                             },

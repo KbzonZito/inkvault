@@ -44,6 +44,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -58,6 +59,10 @@ import dev.martinvergara.pizarra.R
 import dev.martinvergara.pizarra.settings.Accent
 import dev.martinvergara.pizarra.settings.AppSettings
 import dev.martinvergara.pizarra.settings.Hand
+import dev.martinvergara.pizarra.settings.StylusMode
+import dev.martinvergara.pizarra.settings.PenButton
+import dev.martinvergara.pizarra.settings.CanvasTheme
+import androidx.compose.ui.focus.onFocusChanged
 import dev.martinvergara.pizarra.settings.LocalAppSettings
 import dev.martinvergara.pizarra.settings.ThemeMode
 import dev.martinvergara.pizarra.ui.components.rememberTick
@@ -140,6 +145,102 @@ fun SettingsScreen(onBack: () -> Unit, onUpdate: ((AppSettings) -> AppSettings) 
                 )
             }
 
+            Section(stringResource(R.string.settings_vault)) {
+                val pickVault = dev.martinvergara.pizarra.ui.gallery.rememberVaultPicker(onUpdate)
+                Text(
+                    settings.vaultName?.let { stringResource(R.string.settings_vault_connected, it) } ?: stringResource(R.string.settings_vault_none),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.material3.FilledTonalButton(onClick = pickVault) {
+                        Text(stringResource(if (settings.vaultUri == null) R.string.gallery_connect_vault else R.string.settings_vault_change))
+                    }
+                    if (settings.vaultUri != null) {
+                        androidx.compose.material3.TextButton(onClick = { update { s -> s.copy(vaultUri = null, vaultName = null) } }) {
+                            Text(stringResource(R.string.settings_vault_disconnect))
+                        }
+                    }
+                }
+                var folder by androidx.compose.runtime.remember(settings.drawingsFolder) { androidx.compose.runtime.mutableStateOf(settings.drawingsFolder) }
+                androidx.compose.material3.OutlinedTextField(
+                    value = folder,
+                    onValueChange = { folder = it },
+                    label = { Text(stringResource(R.string.settings_folder)) },
+                    supportingText = { Text(stringResource(R.string.settings_folder_summary)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().onFocusChanged { if (!it.isFocused && folder != settings.drawingsFolder) onUpdate { s -> s.copy(drawingsFolder = folder.trim().trim('/')) } },
+                )
+                SwitchRow(
+                    title = stringResource(R.string.settings_compress),
+                    summary = stringResource(R.string.settings_compress_summary),
+                    checked = settings.compress,
+                    onChange = { on -> update { s -> s.copy(compress = on) } },
+                )
+                SwitchRow(
+                    title = stringResource(R.string.settings_export_svg),
+                    summary = stringResource(R.string.settings_export_svg_summary),
+                    checked = settings.exportSvg,
+                    onChange = { on -> update { s -> s.copy(exportSvg = on) } },
+                )
+            }
+
+            Section(stringResource(R.string.settings_pen)) {
+                Label(stringResource(R.string.settings_stylus_mode))
+                Choice(
+                    options = StylusMode.entries,
+                    selected = settings.stylusMode,
+                    label = {
+                        stringResource(
+                            when (it) {
+                                StylusMode.Auto -> R.string.stylus_auto
+                                StylusMode.PenOnly -> R.string.stylus_pen_only
+                                StylusMode.TouchDraws -> R.string.stylus_touch
+                            },
+                        )
+                    },
+                    onSelect = { m -> update { s -> s.copy(stylusMode = m) } },
+                )
+                Text(stringResource(R.string.settings_stylus_summary), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Label(stringResource(R.string.settings_pen_button))
+                Choice(
+                    options = PenButton.entries,
+                    selected = settings.penButton,
+                    label = { stringResource(if (it == PenButton.Eraser) R.string.tool_eraser else R.string.pen_button_select) },
+                    onSelect = { b -> update { s -> s.copy(penButton = b) } },
+                )
+            }
+
+            Section(stringResource(R.string.settings_canvas)) {
+                Label(stringResource(R.string.settings_canvas_theme))
+                Choice(
+                    options = CanvasTheme.entries,
+                    selected = settings.canvasTheme,
+                    label = {
+                        stringResource(
+                            when (it) {
+                                CanvasTheme.FollowApp -> R.string.canvas_follow
+                                CanvasTheme.Light -> R.string.theme_light
+                                CanvasTheme.Dark -> R.string.theme_dark
+                            },
+                        )
+                    },
+                    onSelect = { t -> update { s -> s.copy(canvasTheme = t) } },
+                )
+                SwitchRow(
+                    title = stringResource(R.string.settings_grid),
+                    summary = stringResource(R.string.settings_grid_summary),
+                    checked = settings.grid,
+                    onChange = { on -> update { s -> s.copy(grid = on) } },
+                )
+                SwitchRow(
+                    title = stringResource(R.string.settings_auto_hide),
+                    summary = stringResource(R.string.settings_auto_hide_summary),
+                    checked = settings.autoHideUi,
+                    onChange = { on -> update { s -> s.copy(autoHideUi = on) } },
+                )
+            }
+
             Section(stringResource(R.string.settings_about)) {
                 Text(stringResource(R.string.settings_version, BuildConfig.VERSION_NAME))
                 Text(
@@ -147,6 +248,15 @@ fun SettingsScreen(onBack: () -> Unit, onUpdate: ((AppSettings) -> AppSettings) 
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.material3.FilledTonalButton(onClick = { uriHandler.openUri("https://ko-fi.com/kbzonzito") }) {
+                        Text(stringResource(R.string.settings_support))
+                    }
+                    androidx.compose.material3.TextButton(onClick = { uriHandler.openUri("https://github.com/KbzonZito/inkvault") }) {
+                        Text("GitHub")
+                    }
+                }
             }
             Spacer(Modifier.height(4.dp))
         }

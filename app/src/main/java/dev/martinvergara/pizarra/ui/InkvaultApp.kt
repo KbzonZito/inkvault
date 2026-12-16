@@ -36,8 +36,12 @@ data object SettingsRoute : NavKey
 private const val DURATION = 380
 
 @Composable
-fun InkvaultApp(onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit) {
+fun InkvaultApp(openUri: String?, onUriConsumed: () -> Unit, onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit) {
     val backStack = rememberNavBackStack(GalleryRoute)
+    // A drawing opened from another app (file manager, Obsidian's "open in")
+    androidx.compose.runtime.LaunchedEffect(openUri) {
+        if (openUri != null) { backStack.add(EditorRoute(openUri)); onUriConsumed() }
+    }
     val goBack: () -> Unit = remember(backStack) { { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) } }
 
     NavDisplay(
@@ -54,12 +58,14 @@ fun InkvaultApp(onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit) {
         entryProvider = entryProvider {
             entry<GalleryRoute> {
                 GalleryScreen(
+                    onOpen = { backStack.add(EditorRoute(it.uri)) },
                     onNewDrawing = { backStack.add(EditorRoute()) },
                     onOpenSettings = { backStack.add(SettingsRoute) },
+                    onUpdateSettings = onUpdateSettings,
                 )
             }
             entry<EditorRoute> { route ->
-                EditorScreen(path = route.path, onBack = goBack)
+                EditorScreen(path = route.path, onBack = goBack, onUpdateSettings = onUpdateSettings)
             }
             entry<SettingsRoute> {
                 SettingsScreen(onBack = goBack, onUpdate = onUpdateSettings)

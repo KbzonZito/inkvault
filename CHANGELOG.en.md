@@ -2,7 +2,16 @@
 
 ## [Unreleased]
 
-- First test build: gallery, infinite canvas with zoom and pan, toolbar (no drawing yet) and Settings.
+- Draw with the S Pen at very low latency (androidx.ink). Fingers move and zoom; the palm is ignored while the pen is near. Without a pen, fingers draw too.
+- Hold the S Pen button to erase (or lasso-select, your choice in Settings). Tap with two fingers to undo, three to redo.
+- Tools: pen and highlighter, rectangle, ellipse and diamond, arrows and lines that stick to shapes, text (also inside shapes), eraser, and lasso selection to move, resize, rotate, duplicate, reorder and delete.
+- Excalidraw-like style panel: colors, fill, width, dashed or dotted lines, sloppiness, edges, arrowheads, font, size, alignment and opacity.
+- Drawings look the same as in Obsidian: the hand-drawn look (rough.js) and pen strokes (perfect-freehand) were ported with identical results, with the Excalifont and Virgil fonts.
+- Connect your Obsidian vault: the gallery shows all its `.excalidraw.md` files with thumbnails, search, rename, duplicate and delete (to the vault's `.trash`). Open and edit drawings made on desktop without losing anything the app doesn't understand.
+- Autosave; if Obsidian Sync changes the drawing while you edit, choose to reload, overwrite or save a copy.
+- Export and share as PNG or SVG, and optionally keep an SVG next to each drawing.
+- Open `.excalidraw.md` files from other apps.
+- New settings: vault and folder, compression, who draws, pen button, canvas colors (with Excalidraw's dark mode), grid and fading controls while drawing. Ko-fi link to buy me a coffee.
 - Light, dark or system theme, with wallpaper colors or an accent color of your choice.
 - In English and Spanish; change the language in Settings.
 - Writing hand: buttons move next to your free hand. On a tablet in landscape the toolbar stands vertically on that edge.

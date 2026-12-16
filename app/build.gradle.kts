@@ -89,6 +89,13 @@ dependencies {
     implementation(libs.compose.icons.extended)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.material.kolor)
+    implementation(libs.ink.authoring)
+    implementation(libs.ink.brush)
+    implementation(libs.ink.geometry)
+    implementation(libs.ink.rendering)
+    implementation(libs.ink.strokes)
+    implementation(libs.androidx.documentfile)
     debugImplementation(libs.compose.ui.tooling)
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
 }

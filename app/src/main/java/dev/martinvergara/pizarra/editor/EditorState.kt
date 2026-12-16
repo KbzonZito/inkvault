@@ -1,0 +1,525 @@
+package dev.martinvergara.pizarra.editor
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import dev.martinvergara.pizarra.scene.BoundElement
+import dev.martinvergara.pizarra.scene.Binding
+import dev.martinvergara.pizarra.scene.Bounds
+import dev.martinvergara.pizarra.scene.Element
+import dev.martinvergara.pizarra.scene.ElementType
+import dev.martinvergara.pizarra.scene.Scene
+import dev.martinvergara.pizarra.scene.Vec
+import dev.martinvergara.pizarra.scene.dist
+import dev.martinvergara.pizarra.scene.outlineIntersection
+import dev.martinvergara.pizarra.scene.rotate
+import dev.martinvergara.pizarra.scene.rotatedBounds
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
+
+/** Measures and wraps text with the real fonts; implemented on Android with Paint. */
+interface TextMetrics {
+    fun width(line: String, fontFamily: Int, fontSize: Double): Double
+
+    fun measure(text: String, fontFamily: Int, fontSize: Double, lineHeight: Double): Pair<Double, Double> {
+        val lines = text.split('\n')
+        val w = lines.maxOf { width(it, fontFamily, fontSize) }
+        return w to lines.size * fontSize * lineHeight
+    }
+
+    /** Word wrap like Excalidraw's `wrapText`: breaks at spaces, then inside long words. */
+    fun wrap(text: String, fontFamily: Int, fontSize: Double, maxWidth: Double): String {
+        if (maxWidth <= 0) return text
+        val out = ArrayList<String>()
+        for (paragraph in text.split('\n')) {
+            if (width(paragraph, fontFamily, fontSize) <= maxWidth) { out.add(paragraph); continue }
+            var line = ""
+            for (word in paragraph.split(' ')) {
+                val candidate = if (line.isEmpty()) word else "$line $word"
+                if (width(candidate, fontFamily, fontSize) <= maxWidth) { line = candidate; continue }
+                if (line.isNotEmpty()) out.add(line)
+                line = ""
+                var rest = word
+                while (width(rest, fontFamily, fontSize) > maxWidth && rest.length > 1) {
+                    var n = rest.length - 1
+                    while (n > 1 && width(rest.substring(0, n), fontFamily, fontSize) > maxWidth) n--
+                    out.add(rest.substring(0, n))
+                    rest = rest.substring(n)
+                }
+                line = rest
+            }
+            out.add(line)
+        }
+        return out.joinToString("\n")
+    }
+}
+
+/**
+ * Everything the editor knows about the open drawing: the scene, selection, current tool and
+ * style, undo history and camera. Compose observes the state fields; the canvas view is told to
+ * redraw through [onSceneChanged].
+ */
+class EditorState(initial: Scene, val metrics: TextMetrics) {
+    var scene by mutableStateOf(initial)
+        private set
+    var selection by mutableStateOf<Set<String>>(emptySet())
+    var tool by mutableStateOf(Tool.Pen)
+    var penKind by mutableStateOf(PenKind.Pen)
+    var shapeKind by mutableStateOf(ShapeKind.Rectangle)
+    var linearKind by mutableStateOf(LinearKind.Arrow)
+    var penStyle by mutableStateOf(Style.pen)
+    var highlighterStyle by mutableStateOf(Style.highlighter)
+    var style by mutableStateOf(Style())
+
+    /** Bumped whenever the drawing changes and needs saving. */
+    var revision by mutableIntStateOf(0)
+        private set
+
+    var canUndo by mutableStateOf(false)
+        private set
+    var canRedo by mutableStateOf(false)
+        private set
+
+    /** Text element being edited in the text field, if any. */
+    var editingText by mutableStateOf<Element?>(null)
+
+    var onSceneChanged: () -> Unit = {}
+
+    // ---- camera: screen = (scene + scroll) * scale ----
+    var scrollX = 0.0
+    var scrollY = 0.0
+    var scale = 1.0
+    var density = 1.0
+
+    /** Bumped when the camera stops moving, for UI that shows zoom. */
+    var cameraRevision by mutableIntStateOf(0)
+        private set
+
+    val zoom get() = scale / density
+
+    fun toScene(x: Float, y: Float) = Vec(x / scale - scrollX, y / scale - scrollY)
+    fun toScreenX(x: Double) = ((x + scrollX) * scale).toFloat()
+    fun toScreenY(y: Double) = ((y + scrollY) * scale).toFloat()
+
+    fun pan(dx: Float, dy: Float) {
+        scrollX += dx / scale
+        scrollY += dy / scale
+    }
+
+    fun zoomAround(factor: Double, fx: Float, fy: Float) {
+        val before = toScene(fx, fy)
+        scale = (scale * factor).coerceIn(0.1 * density, 10.0 * density)
+        // Keep the point under the fingers in place
+        scrollX = fx / scale - before.x
+        scrollY = fy / scale - before.y
+    }
+
+    fun cameraSettled() { cameraRevision++ }
+
+    fun fitToContent(width: Int, height: Int, padding: Float) {
+        val b = scene.bounds()
+        if (b == null || b.width <= 0 && b.height <= 0) {
+            scale = density
+            scrollX = width / 2.0 / scale
+            scrollY = height / 3.0 / scale
+        } else {
+            val sx = (width - 2 * padding) / max(b.width, 1.0)
+            val sy = (height - 2 * padding) / max(b.height, 1.0)
+            scale = min(min(sx, sy), 1.5 * density).coerceAtLeast(0.1 * density)
+            scrollX = width / 2.0 / scale - b.center.x
+            scrollY = height / 2.0 / scale - b.center.y
+        }
+        cameraSettled()
+    }
+
+    // ---- history ----
+    private val undoStack = ArrayDeque<Pair<List<Element>, Set<String>>>()
+    private val redoStack = ArrayDeque<Pair<List<Element>, Set<String>>>()
+    private var pending: Pair<List<Element>, Set<String>>? = null
+
+    /** Starts a change that may span many frames (a drag); [end] records it once. */
+    fun begin() {
+        if (pending == null) pending = scene.elements to selection
+    }
+
+    fun end() {
+        val before = pending ?: return
+        pending = null
+        if (before.first !== scene.elements) push(before)
+    }
+
+    private fun push(before: Pair<List<Element>, Set<String>>) {
+        undoStack.addLast(before)
+        while (undoStack.size > 200) undoStack.removeFirst()
+        redoStack.clear()
+        canUndo = true
+        canRedo = false
+    }
+
+    /** Replaces the elements live (during a gesture); history is handled by [begin]/[end]. */
+    fun setElements(elements: List<Element>) {
+        scene = scene.copy(elements = elements)
+        revision++
+        onSceneChanged()
+    }
+
+    /** A complete, undoable change. */
+    fun commit(elements: List<Element>, newSelection: Set<String> = selection) {
+        if (pending == null) push(scene.elements to selection)
+        selection = newSelection
+        setElements(elements)
+    }
+
+    fun undo() {
+        val prev = undoStack.removeLastOrNull() ?: return
+        redoStack.addLast(scene.elements to selection)
+        selection = prev.second.filter { id -> prev.first.any { it.id == id && !it.isDeleted } }.toSet()
+        setElements(prev.first)
+        canUndo = undoStack.isNotEmpty()
+        canRedo = true
+    }
+
+    fun redo() {
+        val next = redoStack.removeLastOrNull() ?: return
+        undoStack.addLast(scene.elements to selection)
+        selection = next.second.filter { id -> next.first.any { it.id == id && !it.isDeleted } }.toSet()
+        setElements(next.first)
+        canUndo = true
+        canRedo = redoStack.isNotEmpty()
+    }
+
+    /** Replaces the whole scene (reload from disk); clears history. */
+    fun replaceScene(newScene: Scene) {
+        undoStack.clear(); redoStack.clear(); pending = null
+        canUndo = false; canRedo = false
+        selection = emptySet()
+        scene = newScene
+        onSceneChanged()
+    }
+
+    // ---- queries ----
+    val selectedElements: List<Element> get() = scene.elements.filter { it.id in selection && !it.isDeleted }
+
+    fun selectionBounds(): Bounds? = selectedElements.map { rotatedBounds(it) }.reduceOrNull { a, b -> a.union(b) }
+
+    /** Style the properties panel shows: the selection's, or the current tool's. */
+    val activeStyle: Style
+        get() {
+            val first = selectedElements.firstOrNull()
+            return when {
+                first != null -> Style.of(first, style)
+                tool == Tool.Pen -> if (penKind == PenKind.Highlighter) highlighterStyle else penStyle
+                else -> style
+            }
+        }
+
+    fun updateStyle(transform: (Style) -> Style) {
+        val sel = selectedElements
+        if (sel.isEmpty()) {
+            when {
+                tool == Tool.Pen && penKind == PenKind.Highlighter -> highlighterStyle = transform(highlighterStyle)
+                tool == Tool.Pen -> penStyle = transform(penStyle)
+                else -> style = transform(style)
+            }
+            return
+        }
+        val next = transform(Style.of(sel.first(), style))
+        // Remember it for the next elements too, like Excalidraw does
+        style = next.copy(fontFamily = next.fontFamily)
+        val ids = selection + sel.flatMap { e -> e.boundElements.orEmpty().filter { it.type == "text" }.map { it.id } }
+        var elements = scene.elements.map { e -> if (e.id in ids && !e.isDeleted) next.applyTo(e).bumped() else e }
+        elements = relayoutTexts(elements, ids)
+        commit(elements)
+    }
+
+    // ---- editing ----
+    fun add(element: Element, select: Boolean = false) {
+        commit(scene.elements + element, if (select) setOf(element.id) else selection)
+    }
+
+    fun deleteSelection() {
+        if (selection.isEmpty()) return
+        val ids = expandWithBound(selection)
+        commit(markDeleted(scene.elements, ids), emptySet())
+    }
+
+    fun delete(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        commit(markDeleted(scene.elements, expandWithBound(ids)), selection - ids)
+    }
+
+    /** Bound text goes with its container; arrows lose their binding to deleted shapes. */
+    private fun expandWithBound(ids: Set<String>): Set<String> {
+        val out = ids.toMutableSet()
+        for (e in scene.elements) {
+            if (e.id in ids) e.boundElements.orEmpty().filter { it.type == "text" }.forEach { out.add(it.id) }
+            if (e.containerId != null && e.containerId in ids) out.add(e.id)
+        }
+        return out
+    }
+
+    private fun markDeleted(elements: List<Element>, ids: Set<String>): List<Element> = elements.map { e ->
+        when {
+            e.id in ids -> e.copy(isDeleted = true).bumped()
+            e.isLinear && (e.startBinding?.elementId in ids || e.endBinding?.elementId in ids) -> e.copy(
+                startBinding = e.startBinding?.takeUnless { it.elementId in ids },
+                endBinding = e.endBinding?.takeUnless { it.elementId in ids },
+            ).bumped()
+            e.boundElements?.any { it.id in ids } == true -> e.copy(boundElements = e.boundElements.filter { it.id !in ids }.ifEmpty { null }).bumped()
+            else -> e
+        }
+    }
+
+    fun duplicateSelection() {
+        val sel = selectedElements
+        if (sel.isEmpty()) return
+        val ids = expandWithBound(selection)
+        val idMap = ids.associateWith { Element.newId() }
+        val copies = scene.elements.filter { it.id in ids && !it.isDeleted }.map { e ->
+            e.copy(
+                id = idMap.getValue(e.id),
+                x = e.x + 20, y = e.y + 20,
+                seed = Element.newSeed(), version = 1, versionNonce = Element.newSeed(), updated = System.currentTimeMillis(),
+                containerId = e.containerId?.let { idMap[it] },
+                boundElements = e.boundElements?.mapNotNull { b -> idMap[b.id]?.let { BoundElement(it, b.type) } }?.ifEmpty { null },
+                startBinding = e.startBinding?.let { b -> idMap[b.elementId]?.let { b.copy(elementId = it) } },
+                endBinding = e.endBinding?.let { b -> idMap[b.elementId]?.let { b.copy(elementId = it) } },
+                markdownText = null,
+                raw = e.raw.let { r -> kotlinx.serialization.json.JsonObject(r - "index") },
+            )
+        }
+        commit(scene.elements + copies, copies.filter { it.containerId == null }.map { it.id }.toSet())
+    }
+
+    fun bringToFront() = reorder { sel, rest -> rest + sel }
+    fun sendToBack() = reorder { sel, rest -> sel + rest }
+
+    private fun reorder(arrange: (List<Element>, List<Element>) -> List<Element>) {
+        if (selection.isEmpty()) return
+        val ids = expandWithBound(selection)
+        val (sel, rest) = scene.elements.partition { it.id in ids }
+        // Fractional indices no longer ascend; dropping them lets Excalidraw rebuild the order
+        val strip = { e: Element -> e.copy(raw = kotlinx.serialization.json.JsonObject(e.raw - "index")).bumped() }
+        commit(arrange(sel.map(strip), rest))
+    }
+
+    fun selectAll() {
+        selection = scene.elements.filter { !it.isDeleted && it.containerId == null }.map { it.id }.toSet()
+        onSceneChanged()
+    }
+
+    // ---- moving and transforming (live during gestures) ----
+
+    /** Moves [ids] (plus their bound text) from their [origin] state by (dx, dy). */
+    fun moveFrom(origin: List<Element>, ids: Set<String>, dx: Double, dy: Double) {
+        val all = expandWithBound(ids)
+        val byId = origin.associateBy { it.id }
+        var elements = scene.elements.map { e ->
+            val o = byId[e.id]
+            if (e.id in all && o != null) e.copy(x = o.x + dx, y = o.y + dy) else e
+        }
+        // Arrows that move with the selection keep their bindings; the others follow the shapes
+        elements = updateBoundArrows(elements, all)
+        setElements(elements)
+    }
+
+    /** Scales elements from [origin] by (sx, sy) around [anchor] (scene coordinates). */
+    fun scaleFrom(origin: List<Element>, ids: Set<String>, anchor: Vec, sx: Double, sy: Double) {
+        val all = expandWithBound(ids)
+        val byId = origin.associateBy { it.id }
+        var elements = scene.elements.map { e ->
+            val o = byId[e.id]
+            if (e.id !in all || o == null || o.containerId != null) e else scaled(o, anchor, sx, sy)
+        }
+        elements = relayoutTexts(elements, all)
+        elements = updateBoundArrows(elements, all)
+        setElements(elements)
+    }
+
+    private fun scaled(o: Element, anchor: Vec, sx: Double, sy: Double): Element {
+        val nx = anchor.x + (o.x - anchor.x) * sx
+        val ny = anchor.y + (o.y - anchor.y) * sy
+        return when {
+            o.hasPoints -> {
+                val pts = o.points.map { Vec(it.x * sx, it.y * sy) }
+                val b = Bounds(pts.minOf { it.x }, pts.minOf { it.y }, pts.maxOf { it.x }, pts.maxOf { it.y })
+                o.copy(x = nx, y = ny, points = pts, width = b.width, height = b.height)
+            }
+            o.isText -> {
+                val k = max(0.1, min(kotlin.math.abs(sx), kotlin.math.abs(sy)))
+                o.copy(x = nx, y = ny, fontSize = max(4.0, o.fontSize * k), width = o.width * k, height = o.height * k)
+            }
+            else -> {
+                var w = o.width * sx
+                var h = o.height * sy
+                var x = nx
+                var y = ny
+                if (w < 0) { x += w; w = -w }
+                if (h < 0) { y += h; h = -h }
+                o.copy(x = x, y = y, width = max(1.0, w), height = max(1.0, h))
+            }
+        }
+    }
+
+    /** Rotates elements from [origin] by [delta] radians around [pivot]. */
+    fun rotateFrom(origin: List<Element>, ids: Set<String>, pivot: Vec, delta: Double) {
+        val all = expandWithBound(ids)
+        val byId = origin.associateBy { it.id }
+        var elements = scene.elements.map { e ->
+            val o = byId[e.id]
+            if (e.id !in all || o == null) e else {
+                val c = o.center()
+                val nc = rotate(c, pivot, delta)
+                o.copy(x = o.x + nc.x - c.x, y = o.y + nc.y - c.y, angle = normalizeAngle(o.angle + delta))
+            }
+        }
+        elements = updateBoundArrows(elements, all)
+        setElements(elements)
+    }
+
+    private fun normalizeAngle(a: Double): Double {
+        var r = a % (2 * Math.PI)
+        if (r < 0) r += 2 * Math.PI
+        return r
+    }
+
+    /** Finishes a transform: bumps versions of what changed. */
+    fun finishTransform(origin: List<Element>) {
+        val byId = origin.associateBy { it.id }
+        val elements = scene.elements.map { e -> if (byId[e.id] != null && byId[e.id] !== e) e.bumped() else e }
+        setElements(elements)
+        end()
+    }
+
+    // ---- arrows bound to shapes ----
+
+    fun bindableAt(p: Vec, exclude: String? = null, tolerance: Double = 12.0): Element? =
+        scene.elements.asReversed().firstOrNull { e ->
+            !e.isDeleted && e.id != exclude && (e.type in ElementType.shapes || e.isText && e.containerId == null || e.type == ElementType.IMAGE) &&
+                rotatedBounds(e).contains(p, tolerance / zoom) && dev.martinvergara.pizarra.scene.hitTest(e, p, tolerance / zoom).let { hit ->
+                    hit || dev.martinvergara.pizarra.scene.pointInPolygon(rotate(p, e.center(), -e.angle), dev.martinvergara.pizarra.scene.outline(e))
+                }
+        }
+
+    /** Snaps an arrow's end onto [target]'s outline, aiming at its center from [from]. */
+    fun snapToOutline(target: Element, from: Vec, gap: Double = 4.0): Vec {
+        val hit = outlineIntersection(target, from) ?: return target.center()
+        val d = dist(from, hit)
+        if (d < 1e-6) return hit
+        return Vec(hit.x + (from.x - hit.x) / d * gap, hit.y + (from.y - hit.y) / d * gap)
+    }
+
+    /** Records the binding on both sides. */
+    fun bind(elements: List<Element>, arrowId: String, startId: String?, endId: String?): List<Element> = elements.map { e ->
+        when (e.id) {
+            arrowId -> e.copy(
+                startBinding = startId?.let { Binding(it, 0.0, 4.0) },
+                endBinding = endId?.let { Binding(it, 0.0, 4.0) },
+            )
+            startId, endId -> {
+                val list = e.boundElements.orEmpty()
+                if (list.any { it.id == arrowId }) e else e.copy(boundElements = list + BoundElement(arrowId, "arrow")).bumped()
+            }
+            else -> e
+        }
+    }
+
+    /** Re-aims arrows bound to moved shapes; arrows that moved themselves just keep going. */
+    fun updateBoundArrows(elements: List<Element>, moved: Set<String>): List<Element> {
+        val byId = elements.associateBy { it.id }
+        return elements.map { a ->
+            if (!a.isLinear || a.isDeleted || a.points.size < 2 || a.id in moved) return@map a
+            val s = a.startBinding?.elementId?.takeIf { it in moved }?.let { byId[it] }?.takeUnless { it.isDeleted }
+            val t = a.endBinding?.elementId?.takeIf { it in moved }?.let { byId[it] }?.takeUnless { it.isDeleted }
+            if (s == null && t == null) return@map a
+            val pts = a.points.map { Vec(a.x + it.x, a.y + it.y) }.toMutableList()
+            val startTarget = a.startBinding?.elementId?.let { byId[it] }
+            val endTarget = a.endBinding?.elementId?.let { byId[it] }
+            // Aim each end from the other end (or from the other shape's center when both are bound)
+            if (s != null) {
+                val from = if (pts.size > 2) pts[1] else endTarget?.center() ?: pts.last()
+                pts[0] = snapToOutline(s, from, a.startBinding!!.gap.coerceIn(0.0, 20.0))
+            }
+            if (t != null) {
+                val from = if (pts.size > 2) pts[pts.size - 2] else startTarget?.center() ?: pts.first()
+                pts[pts.size - 1] = snapToOutline(t, from, a.endBinding!!.gap.coerceIn(0.0, 20.0))
+            }
+            withAbsolutePoints(a, pts)
+        }
+    }
+
+    // ---- text ----
+
+    fun maxTextWidth(container: Element): Double = when (container.type) {
+        ElementType.ELLIPSE -> (container.width / 2 * sqrt(2.0)).roundToInt() - BOUND_TEXT_PADDING * 2
+        ElementType.DIAMOND -> (container.width / 2).roundToInt() - BOUND_TEXT_PADDING * 2
+        else -> container.width - BOUND_TEXT_PADDING * 2
+    }
+
+    /** Re-wraps and re-centers bound text, and resizes free text, after edits. */
+    fun relayoutTexts(elements: List<Element>, changed: Set<String>): List<Element> {
+        val byId = elements.associateBy { it.id }
+        val grow = HashMap<String, Double>()
+        val out = elements.map { t ->
+            if (!t.isText || t.isDeleted) return@map t
+            val container = t.containerId?.let { byId[it] }
+            if (container == null) {
+                if (t.id !in changed || !t.autoResize) return@map t
+                val (w, h) = metrics.measure(t.text, t.fontFamily, t.fontSize, t.lineHeight)
+                return@map t.copy(width = w, height = h)
+            }
+            if (t.id !in changed && container.id !in changed) return@map t
+            val wrapped = metrics.wrap(t.originalText, t.fontFamily, t.fontSize, maxTextWidth(container))
+            val (w, h) = metrics.measure(wrapped, t.fontFamily, t.fontSize, t.lineHeight)
+            val needed = h + BOUND_TEXT_PADDING * 2 * (if (container.type == ElementType.RECTANGLE) 1.0 else 1.6)
+            if (needed > container.height) grow[container.id] = needed
+            t.copy(text = wrapped, width = w, height = h)
+        }
+        val grown = out.map { e -> grow[e.id]?.let { h -> e.copy(height = h) } ?: e }
+        val grownById = grown.associateBy { it.id }
+        return grown.map { t ->
+            val c = t.containerId?.let { grownById[it] } ?: return@map t
+            if (!t.isText || (t.id !in changed && c.id !in changed && c.id !in grow)) return@map t
+            t.copy(x = c.x + (c.width - t.width) / 2, y = c.y + (c.height - t.height) / 2, angle = c.angle)
+        }
+    }
+
+    /** Applies the text field's content; empty text deletes the element. */
+    fun finishTextEdit(element: Element, newText: String) {
+        editingText = null
+        val exists = scene.elements.any { it.id == element.id }
+        if (newText.isBlank()) {
+            if (exists) delete(setOf(element.id)) else onSceneChanged()
+            return
+        }
+        val updated = element.copy(text = newText, originalText = newText, markdownText = null).let { e ->
+            val (w, h) = metrics.measure(newText, e.fontFamily, e.fontSize, e.lineHeight)
+            e.copy(width = w, height = h)
+        }.bumped()
+        var elements = if (exists) scene.elements.map { if (it.id == element.id) updated else it } else scene.elements + updated
+        if (updated.containerId != null) {
+            elements = elements.map { c ->
+                if (c.id == updated.containerId && c.boundElements.orEmpty().none { it.id == updated.id }) {
+                    c.copy(boundElements = c.boundElements.orEmpty() + BoundElement(updated.id, "text")).bumped()
+                } else c
+            }
+        }
+        elements = relayoutTexts(elements, setOf(updated.id))
+        commit(elements, if (updated.containerId != null) setOf(updated.containerId) else setOf(updated.id))
+    }
+
+    companion object {
+        const val BOUND_TEXT_PADDING = 5.0
+
+        /** Re-bases a linear element so its first point is (0, 0), as Excalidraw keeps them. */
+        fun withAbsolutePoints(e: Element, absolute: List<Vec>): Element {
+            val origin = absolute.first()
+            val pts = absolute.map { Vec(it.x - origin.x, it.y - origin.y) }
+            val b = Bounds(pts.minOf { it.x }, pts.minOf { it.y }, pts.maxOf { it.x }, pts.maxOf { it.y })
+            return e.copy(x = origin.x, y = origin.y, points = pts, width = b.width, height = b.height)
+        }
+    }
+}
