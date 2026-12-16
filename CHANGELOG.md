@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-16
+
 - Corregido: los rectángulos, rombos, flechas y líneas con esquinas redondeadas se guardaban dañados (aparecían como "Unknown" en Obsidian). Al abrir un dibujo afectado se repara solo; ábrelo y edítalo una vez para que se guarde bien.
 - Borrador parcial: borra solo la parte del trazo que tocas. En las opciones del borrador puedes volver a borrar trazos completos.
 - Reconocimiento de formas: deja el lápiz quieto al final de un trazo y se convierte en una línea, flecha, rectángulo, elipse o rombo limpios. Las flechas se unen a las formas. Se desactiva en Ajustes.
