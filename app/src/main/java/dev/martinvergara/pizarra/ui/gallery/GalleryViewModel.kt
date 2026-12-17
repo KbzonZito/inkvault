@@ -29,6 +29,9 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var error by mutableStateOf<String?>(null)
         private set
+    /** Every folder of the vault, for moving drawings ("" is the root). */
+    var folders by mutableStateOf<List<String>>(listOf(""))
+        private set
     val thumbnails = mutableStateMapOf<String, Bitmap?>()
 
     private var store: DrawingStore? = null
@@ -53,6 +56,7 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
             loading = true
             error = null
             drawings = try { st.list() } catch (e: Exception) { error = e.message ?: "Error"; emptyList() }
+            folders = st.folders
             loading = false
         }
     }
@@ -90,7 +94,9 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
 
     fun thumbnail(ref: DrawingRef): Bitmap? = thumbnails[thumbKey(ref)]
 
-    fun rename(ref: DrawingRef, name: String) = mutate { it.rename(ref, name) }
+    /** [onDone] gets the drawing's new reference, so pins can follow it. */
+    fun rename(ref: DrawingRef, name: String, onDone: (DrawingRef) -> Unit = {}) = mutate { st -> st.rename(ref, name).also { withContext(Dispatchers.Main) { onDone(it) } } }
+    fun move(ref: DrawingRef, folder: String, onDone: (DrawingRef) -> Unit = {}) = mutate { st -> st.move(ref, folder).also { withContext(Dispatchers.Main) { onDone(it) } } }
     fun delete(ref: DrawingRef) = mutate { it.delete(ref) }
     fun duplicate(ref: DrawingRef) = mutate { st ->
         val text = st.read(ref.uri)

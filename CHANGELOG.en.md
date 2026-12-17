@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Gallery: move drawings to another vault folder (or a new one), filter by folder with the chips at the bottom, pin favorites to the top, and sort by most recent, name or oldest.
+- Opening a drawing grows its thumbnail into the editor, and closing it shrinks it back.
+- The partial eraser leaves tapered tips where it cuts, instead of blunt ends.
+- The style panel closes when you switch tools, and the welcome card no longer overlaps the empty gallery on tablets.
+- Accessibility: TalkBack announces the selected tool and color (by name) and how many elements the drawing has.
+
 ## [0.2.0] - 2026-12-16
 
 - Fixed: rounded rectangles, diamonds, arrows and lines were saved broken (they showed as "Unknown" in Obsidian). Affected drawings are repaired when opened; open and edit one once to save it correctly.

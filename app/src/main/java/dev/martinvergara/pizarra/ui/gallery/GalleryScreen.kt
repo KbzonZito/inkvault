@@ -88,6 +88,23 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.martinvergara.pizarra.R
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.automirrored.outlined.Sort
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.CreateNewFolder
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import dev.martinvergara.pizarra.settings.GallerySort
+import dev.martinvergara.pizarra.ui.sharedDrawing
 import dev.martinvergara.pizarra.settings.AppSettings
 import dev.martinvergara.pizarra.settings.CanvasTheme
 import dev.martinvergara.pizarra.settings.Hand
@@ -139,8 +156,32 @@ fun GalleryScreen(
     var actionsFor by remember { mutableStateOf<DrawingRef?>(null) }
     var renaming by remember { mutableStateOf<DrawingRef?>(null) }
     var deleting by remember { mutableStateOf<DrawingRef?>(null) }
+    var moving by remember { mutableStateOf<DrawingRef?>(null) }
+    var folderFilter by rememberSaveable { mutableStateOf<String?>(null) }
+    var sortMenu by remember { mutableStateOf(false) }
 
-    val shown = vm.drawings.filter { query.isBlank() || it.name.contains(query, true) || it.folder.contains(query, true) }
+    // Folders that hold drawings, for the filter chips
+    val drawingFolders = vm.drawings.map { it.folder }.distinct().sortedBy { it.lowercase() }
+    if (folderFilter != null && folderFilter !in drawingFolders && !vm.loading) folderFilter = null
+    val filtered = vm.drawings.filter { ref ->
+        (folderFilter == null || ref.folder == folderFilter) &&
+            (query.isBlank() || ref.name.contains(query, true) || ref.folder.contains(query, true))
+    }
+    val sorted = when (settings.gallerySort) {
+        GallerySort.Recent -> filtered.sortedByDescending { it.lastModified }
+        GallerySort.Name -> filtered.sortedBy { it.name.lowercase() }
+        GallerySort.Oldest -> filtered.sortedBy { it.lastModified }
+    }
+    val pinned = sorted.filter { it.uri in settings.pinned }
+    val rest = sorted.filter { it.uri !in settings.pinned }
+    /** Pins follow a drawing when it is renamed or moved (its uri changes). */
+    val followPin: (DrawingRef, DrawingRef) -> Unit = { old, new ->
+        if (old.uri in settings.pinned && old.uri != new.uri) onUpdateSettings { st -> st.copy(pinned = st.pinned - old.uri + new.uri) }
+    }
+    val card = @Composable { ref: DrawingRef, mod: Modifier ->
+        LaunchedEffect(ref.uri, ref.lastModified) { vm.requestThumbnail(ref) }
+        DrawingCard(ref, vm.thumbnail(ref), ref.uri in settings.pinned, mod, onClick = { onOpen(ref) }, onLongClick = { actionsFor = ref })
+    }
 
     Box(Modifier.fillMaxSize()) {
         PullToRefreshBox(isRefreshing = vm.loading && vm.drawings.isNotEmpty(), onRefresh = vm::refresh, modifier = Modifier.fillMaxSize()) {
@@ -162,15 +203,33 @@ fun GalleryScreen(
                         if (!settings.onboarded) Onboarding(Modifier.padding(top = 16.dp)) { onUpdateSettings { it.copy(onboarded = true) } }
                     }
                 }
-                items(shown, key = { it.uri }) { ref ->
-                    LaunchedEffect(ref.uri, ref.lastModified) { vm.requestThumbnail(ref) }
-                    DrawingCard(ref, vm.thumbnail(ref), Modifier.animateItem(), onClick = { onOpen(ref) }, onLongClick = { actionsFor = ref })
+                if (!vm.loading && vm.drawings.isEmpty()) {
+                    // In the list, not over it, so it never collides with the welcome card
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Box(Modifier.fillMaxWidth().padding(vertical = 48.dp), contentAlignment = Alignment.Center) {
+                            EmptyState(Modifier.padding(horizontal = 24.dp), hasVault = settings.vaultUri != null, error = vm.error, onConnect = pickVault)
+                        }
+                    }
+                } else if (!vm.loading && sorted.isEmpty()) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Text(
+                            stringResource(R.string.gallery_nothing_here),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp),
+                        )
+                    }
                 }
+                if (pinned.isNotEmpty()) {
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "h-pinned") { SectionLabel(stringResource(R.string.gallery_pinned), Modifier.animateItem()) }
+                    items(pinned, key = { it.uri }) { ref -> card(ref, Modifier.animateItem()) }
+                    if (rest.isNotEmpty()) {
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "h-all") { SectionLabel(stringResource(R.string.gallery_all), Modifier.animateItem()) }
+                    }
+                }
+                items(rest, key = { it.uri }) { ref -> card(ref, Modifier.animateItem()) }
             }
-        }
-
-        if (!vm.loading && vm.drawings.isEmpty()) {
-            EmptyState(Modifier.align(Alignment.Center).padding(24.dp), hasVault = settings.vaultUri != null, error = vm.error, onConnect = pickVault)
         }
 
         // Everything you tap lives at the bottom, within reach of the thumb
@@ -195,6 +254,9 @@ fun GalleryScreen(
                     )
                 }
             }
+            if (drawingFolders.size > 1) {
+                FolderChips(drawingFolders, folderFilter, onSelect = { folderFilter = it })
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 val small = @Composable {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -203,6 +265,20 @@ fun GalleryScreen(
                         }
                         FilledTonalIconButton(onClick = { searching = !searching }, modifier = Modifier.size(56.dp)) {
                             Icon(Icons.Outlined.Search, contentDescription = stringResource(R.string.gallery_search))
+                        }
+                        Box {
+                            FilledTonalIconButton(onClick = { sortMenu = true }, modifier = Modifier.size(56.dp)) {
+                                Icon(Icons.AutoMirrored.Outlined.Sort, contentDescription = stringResource(R.string.gallery_sort))
+                            }
+                            DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                                listOf(GallerySort.Recent to R.string.sort_recent, GallerySort.Name to R.string.sort_name, GallerySort.Oldest to R.string.sort_oldest).forEach { (v, l) ->
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(l)) },
+                                        onClick = { onUpdateSettings { st -> st.copy(gallerySort = v) }; sortMenu = false },
+                                        leadingIcon = { if (settings.gallerySort == v) Icon(Icons.Outlined.Check, null) },
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -223,7 +299,13 @@ fun GalleryScreen(
         ModalBottomSheet(onDismissRequest = { actionsFor = null }) {
             Column(Modifier.padding(bottom = 16.dp)) {
                 Text(ref.name, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+                val isPinned = ref.uri in settings.pinned
+                SheetItem(stringResource(if (isPinned) R.string.action_unpin else R.string.action_pin)) {
+                    onUpdateSettings { st -> st.copy(pinned = if (isPinned) st.pinned - ref.uri else st.pinned + ref.uri) }
+                    actionsFor = null
+                }
                 SheetItem(stringResource(R.string.menu_rename)) { renaming = ref; actionsFor = null }
+                SheetItem(stringResource(R.string.action_move)) { moving = ref; actionsFor = null }
                 SheetItem(stringResource(R.string.action_duplicate)) { vm.duplicate(ref); actionsFor = null }
                 SheetItem(stringResource(R.string.action_delete)) { deleting = ref; actionsFor = null }
             }
@@ -235,7 +317,7 @@ fun GalleryScreen(
             onDismissRequest = { renaming = null },
             title = { Text(stringResource(R.string.menu_rename)) },
             text = { OutlinedTextField(name, { name = it }, singleLine = true) },
-            confirmButton = { TextButton(onClick = { vm.rename(ref, name); renaming = null }) { Text(stringResource(R.string.action_done)) } },
+            confirmButton = { TextButton(onClick = { vm.rename(ref, name) { followPin(ref, it) }; renaming = null }) { Text(stringResource(R.string.action_done)) } },
             dismissButton = { TextButton(onClick = { renaming = null }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
@@ -244,17 +326,95 @@ fun GalleryScreen(
             onDismissRequest = { deleting = null },
             title = { Text(stringResource(R.string.delete_title, ref.name)) },
             text = { Text(stringResource(R.string.delete_body)) },
-            confirmButton = { TextButton(onClick = { vm.delete(ref); deleting = null }) { Text(stringResource(R.string.action_delete)) } },
+            confirmButton = { TextButton(onClick = {
+                vm.delete(ref)
+                if (ref.uri in settings.pinned) onUpdateSettings { st -> st.copy(pinned = st.pinned - ref.uri) }
+                deleting = null
+            }) { Text(stringResource(R.string.action_delete)) } },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.action_cancel)) } },
         )
+    }
+
+    moving?.let { ref ->
+        MoveSheet(ref, vm.folders, onDismiss = { moving = null }) { folder ->
+            vm.move(ref, folder) { followPin(ref, it) }
+            moving = null
+        }
+    }
+}
+
+@Composable
+private fun SectionLabel(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = modifier.padding(start = 4.dp, top = 8.dp).semantics { heading() },
+    )
+}
+
+@Composable
+private fun folderLabel(folder: String) = if (folder.isEmpty()) stringResource(R.string.folder_root) else folder.substringAfterLast('/')
+
+/** Filter by folder, at the bottom with the other controls. */
+@Composable
+private fun FolderChips(folders: List<String>, selected: String?, onSelect: (String?) -> Unit) {
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        item {
+            FilterChip(selected == null, onClick = { onSelect(null) }, label = { Text(stringResource(R.string.folder_all)) })
+        }
+        items(folders, key = { it }) { f ->
+            FilterChip(
+                selected == f,
+                onClick = { onSelect(if (selected == f) null else f) },
+                label = { Text(folderLabel(f)) },
+                leadingIcon = { Icon(Icons.Outlined.Folder, null, Modifier.size(18.dp)) },
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MoveSheet(ref: DrawingRef, folders: List<String>, onDismiss: () -> Unit, onMove: (String) -> Unit) {
+    var newFolder by remember { mutableStateOf("") }
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.padding(bottom = 16.dp)) {
+            Text(stringResource(R.string.move_title, ref.name), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+            LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                items(folders.filter { it != ref.folder }, key = { it }) { f ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { onMove(f) }.padding(horizontal = 24.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        Icon(Icons.Outlined.Folder, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Column {
+                            Text(folderLabel(f), style = MaterialTheme.typography.bodyLarge)
+                            if (f.contains('/')) Text(f, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+            Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    newFolder, { newFolder = it }, Modifier.weight(1f), singleLine = true,
+                    label = { Text(stringResource(R.string.move_new_folder)) },
+                    leadingIcon = { Icon(Icons.Outlined.CreateNewFolder, null) },
+                )
+                IconButton(onClick = { onMove(newFolder.trim().trim('/')) }, enabled = newFolder.isNotBlank()) {
+                    Icon(Icons.Outlined.Check, stringResource(R.string.move_here))
+                }
+            }
+        }
     }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun DrawingCard(ref: DrawingRef, thumb: android.graphics.Bitmap?, modifier: Modifier, onClick: () -> Unit, onLongClick: () -> Unit) {
+private fun DrawingCard(ref: DrawingRef, thumb: android.graphics.Bitmap?, pinned: Boolean, modifier: Modifier, onClick: () -> Unit, onLongClick: () -> Unit) {
     Card(
-        modifier.clip(RoundedCornerShape(20.dp)).combinedClickable(onClick = onClick, onLongClick = onLongClick),
+        modifier.sharedDrawing(ref.uri).clip(RoundedCornerShape(20.dp)).combinedClickable(onClick = onClick, onLongClick = onLongClick),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) {
@@ -263,6 +423,13 @@ private fun DrawingCard(ref: DrawingRef, thumb: android.graphics.Bitmap?, modifi
                 Image(thumb.asImageBitmap(), null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
             } else {
                 Squiggle(Modifier.size(width = 64.dp, height = 28.dp), animate = false)
+            }
+            if (pinned) {
+                Icon(
+                    Icons.Filled.PushPin, stringResource(R.string.gallery_pinned),
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(18.dp),
+                )
             }
         }
         Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp)) {

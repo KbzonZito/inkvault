@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -249,6 +250,17 @@ private fun PresetChip(preset: PenPreset, selected: Boolean, onClick: () -> Unit
     }
 }
 
+/** Spoken names for the palette, so TalkBack does not read hex codes. */
+private val colorNames = mapOf(
+    "transparent" to R.string.color_none,
+    "#1e1e1e" to R.string.color_black, "#e03131" to R.string.color_red, "#2f9e44" to R.string.color_green,
+    "#1971c2" to R.string.color_blue, "#f08c00" to R.string.color_orange, "#9c36b5" to R.string.color_purple,
+    "#0c8599" to R.string.color_teal, "#846358" to R.string.color_brown,
+    "#ffc9c9" to R.string.color_light_red, "#b2f2bb" to R.string.color_light_green, "#a5d8ff" to R.string.color_light_blue,
+    "#ffec99" to R.string.color_light_yellow, "#eebefa" to R.string.color_light_purple, "#99e9f2" to R.string.color_light_teal,
+    "#e9ecef" to R.string.color_light_gray, "#fab005" to R.string.color_yellow,
+)
+
 private val arrowheads = listOf(
     null to R.string.arrowhead_none,
     "arrow" to R.string.arrowhead_arrow,
@@ -284,6 +296,7 @@ private fun Swatch(css: String, selected: Boolean, onClick: () -> Unit) {
     val scale by animateFloatAsState(if (selected) 1.12f else 1f, label = "swatch")
     val transparent = css == "transparent"
     val color = Color(Colors.parse(css))
+    val colorName = colorNames[css.lowercase()]?.let { stringResource(it) } ?: css
     Box(
         Modifier
             .size(36.dp)
@@ -291,8 +304,8 @@ private fun Swatch(css: String, selected: Boolean, onClick: () -> Unit) {
             .clip(CircleShape)
             .background(if (transparent) MaterialTheme.colorScheme.surface else color)
             .border(if (selected) 3.dp else 1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, CircleShape)
-            .clickable(role = Role.RadioButton, onClick = onClick)
-            .semantics { contentDescription = css },
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .semantics { contentDescription = colorName },
         contentAlignment = Alignment.Center,
     ) {
         if (transparent) {

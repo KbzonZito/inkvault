@@ -31,6 +31,12 @@ interface DrawingStore {
     suspend fun rename(ref: DrawingRef, newName: String): DrawingRef
     suspend fun delete(ref: DrawingRef)
 
+    /** Moves a drawing into [folder] (a path inside the vault, "" for the root), creating it if needed. */
+    suspend fun move(ref: DrawingRef, folder: String): DrawingRef
+
+    /** Every folder seen by the last [list], drawings or not ("" is the root). */
+    val folders: List<String>
+
     /** Writes a sibling file next to a drawing (exports), replacing it if present. */
     suspend fun writeSibling(ref: DrawingRef, fileName: String, mime: String, bytes: ByteArray)
 
@@ -55,10 +61,31 @@ class LocalStore(private val context: Context) : DrawingStore {
     override val isVault = false
 
     private fun file(uri: String) = File(Uri.parse(uri).path ?: throw FileNotFoundException(uri))
-    private fun ref(f: File) = DrawingRef(Uri.fromFile(f).toString(), f.name.removeSuffix(DRAWING_EXTENSION), "", f.lastModified(), f.length())
+    private fun ref(f: File) = DrawingRef(
+        Uri.fromFile(f).toString(), f.name.removeSuffix(DRAWING_EXTENSION),
+        f.parentFile?.relativeTo(dir)?.path.orEmpty(), f.lastModified(), f.length(),
+    )
+
+    override var folders: List<String> = listOf("")
+        private set
 
     override suspend fun list() = withContext(Dispatchers.IO) {
-        dir.listFiles { f -> f.name.endsWith(DRAWING_EXTENSION) }.orEmpty().map(::ref).sortedByDescending { it.lastModified }
+        val found = sortedSetOf("")
+        val out = dir.walkTopDown().onEnter { it == dir || !it.name.startsWith(".") }.filter { f ->
+            if (f.isDirectory && f != dir) found.add(f.relativeTo(dir).path)
+            f.isFile && f.name.endsWith(DRAWING_EXTENSION)
+        }.map(::ref).toList()
+        folders = found.toList()
+        out.sortedByDescending { it.lastModified }
+    }
+
+    override suspend fun move(ref: DrawingRef, folder: String) = withContext(Dispatchers.IO) {
+        val target = File(dir, folder.trim('/')).apply { mkdirs() }
+        val f = file(ref.uri)
+        if (f.parentFile == target) return@withContext ref
+        val dest = unique(target, f.name.removeSuffix(DRAWING_EXTENSION))
+        if (!f.renameTo(dest)) throw IllegalStateException("Move failed")
+        ref(dest)
     }
 
     private fun isContent(uri: String) = uri.startsWith("content:")
@@ -94,7 +121,7 @@ class LocalStore(private val context: Context) : DrawingStore {
 
     override suspend fun rename(ref: DrawingRef, newName: String) = withContext(Dispatchers.IO) {
         val f = file(ref.uri)
-        val target = unique(dir, DrawingStore.sanitize(newName))
+        val target = unique(f.parentFile ?: dir, DrawingStore.sanitize(newName))
         if (!f.renameTo(target)) throw IllegalStateException("Rename failed")
         ref(target)
     }
@@ -126,6 +153,9 @@ class VaultStore(private val context: Context, private val tree: Uri, private va
     private val imagesByName = HashMap<String, MutableList<Pair<String, String>>>()
     private val pathIndex = HashMap<String, String>()
 
+    override var folders: List<String> = listOf("")
+        private set
+
     private data class Child(val id: String, val name: String, val mime: String, val modified: Long, val size: Long)
 
     private fun children(parentId: String): List<Child> {
@@ -150,6 +180,7 @@ class VaultStore(private val context: Context, private val tree: Uri, private va
 
     override suspend fun list(): List<DrawingRef> = withContext(Dispatchers.IO) {
         val out = ArrayList<DrawingRef>()
+        val found = sortedSetOf("")
         imagesByName.clear()
         pathIndex.clear()
         fun walk(id: String, path: String, depth: Int) {
@@ -158,6 +189,7 @@ class VaultStore(private val context: Context, private val tree: Uri, private va
                 if (c.name.startsWith(".")) continue
                 val childPath = if (path.isEmpty()) c.name else "$path/${c.name}"
                 if (c.mime == DocumentsContract.Document.MIME_TYPE_DIR) {
+                    found.add(childPath)
                     walk(c.id, childPath, depth + 1)
                 } else if (c.name.endsWith(DRAWING_EXTENSION)) {
                     out.add(DrawingRef(docUri(c.id).toString(), c.name.removeSuffix(DRAWING_EXTENSION), path, c.modified, c.size))
@@ -168,6 +200,7 @@ class VaultStore(private val context: Context, private val tree: Uri, private va
             }
         }
         walk(rootId, "", 0)
+        folders = found.toList()
         out.sortedByDescending { it.lastModified }
     }
 
@@ -240,6 +273,31 @@ class VaultStore(private val context: Context, private val tree: Uri, private va
             DocumentsContract.deleteDocument(resolver, source)
         }
         Unit
+    }
+
+    override suspend fun move(ref: DrawingRef, folder: String): DrawingRef = withContext(Dispatchers.IO) {
+        val path = folder.trim('/')
+        if (path == ref.folder) return@withContext ref
+        val targetId = folderId(path)
+        val parentId = parentIdOf(ref)
+        val source = Uri.parse(ref.uri)
+        val fileName = ref.name + DRAWING_EXTENSION
+        val taken = children(targetId).any { it.name == fileName }
+        val moved = if (!taken && parentId != null) {
+            try { DocumentsContract.moveDocument(resolver, source, docUri(parentId), docUri(targetId)) } catch (_: Exception) { null }
+        } else null
+        val result = moved ?: run {
+            // Provider cannot move, or the name is taken there: copy, then delete the original
+            val bytes = resolver.openInputStream(source)?.use { it.readBytes() } ?: throw FileNotFoundException(ref.uri)
+            val name = uniqueName(targetId, ref.name, DRAWING_EXTENSION)
+            val target = DocumentsContract.createDocument(resolver, docUri(targetId), "application/octet-stream", name)
+                ?: throw IllegalStateException("Could not create $name")
+            resolver.openOutputStream(target, "w")?.use { it.write(bytes) }
+            DocumentsContract.deleteDocument(resolver, source)
+            target
+        }
+        val name = (displayName(result) ?: fileName).removeSuffix(DRAWING_EXTENSION)
+        DrawingRef(result.toString(), name, path, System.currentTimeMillis(), ref.size)
     }
 
     private fun parentIdOf(ref: DrawingRef): String? {

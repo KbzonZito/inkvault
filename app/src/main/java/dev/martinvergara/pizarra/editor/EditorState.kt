@@ -369,9 +369,15 @@ class EditorState(initial: Scene, val metrics: TextMetrics) {
         fun flush() {
             if (run.size >= 2) {
                 val abs = run.map { pts[it] }
-                val pressures = if (e.pressures.size == pts.size) run.map { e.pressures[it] } else emptyList()
+                val base = if (e.pressures.size == pts.size) run.map { e.pressures[it] } else run.map { 0.5f }
+                val pressures = taperCuts(abs, base, cutStart = run.first() > 0, cutEnd = run.last() < pts.size - 1, e.strokeWidth)
                 val id = if (pieces.isEmpty()) e.id else Element.newId()
-                pieces.add(withAbsolutePoints(e, abs).copy(id = id, pressures = pressures, seed = if (pieces.isEmpty()) e.seed else Element.newSeed(), boundElements = null).bumped())
+                pieces.add(
+                    withAbsolutePoints(e, abs).copy(
+                        id = id, pressures = pressures, simulatePressure = false,
+                        seed = if (pieces.isEmpty()) e.seed else Element.newSeed(), boundElements = null,
+                    ).bumped(),
+                )
             }
             run = ArrayList()
         }
@@ -382,6 +388,24 @@ class EditorState(initial: Scene, val metrics: TextMetrics) {
         }
         flush()
         return pieces
+    }
+
+    /**
+     * Thins a piece towards the ends the eraser cut, so they come to a point like a real stroke
+     * instead of ending blunt. Pressures are kept explicit, which Obsidian draws the same way.
+     */
+    private fun taperCuts(pts: List<Vec>, pressures: List<Float>, cutStart: Boolean, cutEnd: Boolean, strokeWidth: Double): List<Float> {
+        if (!cutStart && !cutEnd) return pressures
+        val ramp = strokeWidth * 8 + 4
+        val fromStart = DoubleArray(pts.size)
+        for (i in 1 until pts.size) fromStart[i] = fromStart[i - 1] + dist(pts[i - 1], pts[i])
+        val total = fromStart.last()
+        return pressures.mapIndexed { i, p ->
+            var k = 1.0
+            if (cutStart) k = minOf(k, 0.2 + 0.8 * (fromStart[i] / ramp).coerceAtMost(1.0))
+            if (cutEnd) k = minOf(k, 0.2 + 0.8 * ((total - fromStart[i]) / ramp).coerceAtMost(1.0))
+            (p * k).toFloat().coerceIn(0.05f, 1f)
+        }
     }
 
     private fun distToPath(p: Vec, path: List<Vec>): Double =

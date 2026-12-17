@@ -128,24 +128,13 @@ Planeado el 2026-12-16, después de la v0.2.0. Orden recomendado: 10 → 11 → 
 
 ### Fase 10 — Pendientes y pulido (🟡)
 
-- **Galería**:
-  - mover dibujos entre carpetas de la bóveda, con un selector de carpeta;
-  - ver subcarpetas como filtros (chips abajo, al alcance del pulgar);
-  - recientes arriba;
-  - fijar dibujos favoritos;
-  - ordenar por fecha o nombre.
-- **Transición compartida** miniatura → editor, y animación de vuelta al cerrar el dibujo.
-- **Borrador parcial**: que los trozos conserven el afinado de la punta (hoy el corte queda romo) recalculando las presiones en los extremos.
-- **Arreglos visuales vistos en las pruebas**:
-  - la tarjeta de bienvenida se monta sobre el estado vacío en tablet;
-  - el panel de propiedades queda abierto al cambiar de herramienta.
-- **Accesibilidad**:
-  - etiquetas para TalkBack en toda la barra;
-  - descripción del dibujo por número de elementos;
-  - contraste del lienzo oscuro;
-  - texto grande en Ajustes.
-- **Medir la latencia** en tu S24 Ultra y tu Tab S9 (registro de tiempos de entrada a pantalla en la versión de desarrollo) y ajustar la predicción de Ink si hace falta.
-- **Probar con tus dibujos de escritorio** y convertir los problemas que salgan en tests (ver "Pendiente de decidir").
+- ✅ **Galería**: mover dibujos entre carpetas (selector con carpeta nueva), filtros por carpeta abajo, fijar favoritos, ordenar por recientes, nombre o antiguos. "Recientes arriba" queda cubierto por el orden por defecto (editados hace poco).
+- ✅ **Transición compartida** miniatura → editor y de vuelta.
+- ✅ **Borrador parcial**: los trozos conservan la punta afinada.
+- ✅ **Arreglos visuales**: tarjeta de bienvenida sobre el estado vacío; panel de propiedades al cambiar de herramienta.
+- 🟡 **Accesibilidad**: ✅ herramientas y colores con nombre y estado para TalkBack, ✅ descripción del lienzo por número de elementos, ✅ texto grande revisado en galería y Ajustes; ⏳ contraste del lienzo oscuro.
+- ⏳ **Medir la latencia**: la versión de desarrollo muestra arriba del lienzo, y en Logcat (`InkvaultLatency`), cuánto tardan las muestras del lápiz en llegar a la app (promedio y p95). Falta medir en tu S24 Ultra y tu Tab S9 y ajustar si hace falta.
+- ⏳ **Probar con tus dibujos de escritorio** (necesito 2–3 archivos `.excalidraw.md`).
 
 ### Fase 11 — Captura rápida con el S Pen (🟠)
 

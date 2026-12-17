@@ -66,6 +66,9 @@ class CanvasView(context: Context, private val state: EditorState, private val r
     /** Hold the pen still at the end of a stroke to turn it into a clean shape. */
     var shapeRecognition = true
 
+    /** Development builds show how long pen samples take to reach the app. */
+    private val latency = if (dev.martinvergara.pizarra.BuildConfig.DEBUG) LatencyProbe() else null
+
     /** Called when a gesture that draws starts and stops, to fade the UI away while drawing. */
     var onDrawingChanged: (Boolean) -> Unit = {}
     /** Text tool tapped: edit [Element] (new or existing). */
@@ -358,6 +361,8 @@ class CanvasView(context: Context, private val state: EditorState, private val r
             points.clear()
             anchor = scenePoint(ev)
             points.add(anchor)
+            latency?.start()
+            latency?.sample(ev)
             scheduleHold()
             val s = if (state.penKind == PenKind.Highlighter) state.highlighterStyle else state.penStyle
             var argb = renderer.color(s.strokeColor)
@@ -375,6 +380,7 @@ class CanvasView(context: Context, private val state: EditorState, private val r
             val index = ev.findPointerIndex(pointerId)
             if (index < 0) return
             ink.addToStroke(ev, pointerId, strokeId, null)
+            latency?.sample(ev)
             for (h in 0 until ev.historySize) points.add(state.toScene(ev.getHistoricalX(index, h), ev.getHistoricalY(index, h)))
             val p = state.toScene(ev.getX(index), ev.getY(index))
             points.add(p)
@@ -429,6 +435,7 @@ class CanvasView(context: Context, private val state: EditorState, private val r
 
         override fun up(ev: MotionEvent) {
             removeCallbacks(hold)
+            latency?.finish()
             val strokeId = id ?: return
             ink.finishStroke(ev, pointerId, strokeId)
         }
@@ -970,6 +977,10 @@ class CanvasView(context: Context, private val state: EditorState, private val r
             drawSelection(canvas)
             gesture?.draw(canvas)
             drawHover(canvas)
+            latency?.summary?.let { text ->
+                overlayPaint.apply { style = Paint.Style.FILL; color = 0xCC888888.toInt(); textSize = 12 * density; pathEffect = null }
+                canvas.drawText(text, 16 * density, rootWindowInsets?.systemWindowInsetTop?.plus(20 * density) ?: (48 * density), overlayPaint)
+            }
             renderer.trim(scene)
 
             if (pendingRemoval.isNotEmpty()) {

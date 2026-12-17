@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Galería: mueve dibujos a otra carpeta de la bóveda (o a una nueva), filtra por carpeta con los chips de abajo, fija tus favoritos arriba y ordena por más recientes, nombre o más antiguos.
+- Al abrir un dibujo, su miniatura se expande hasta el editor, y se encoge de vuelta al cerrarlo.
+- El borrador parcial deja las puntas afinadas en los cortes, en vez de romas.
+- El panel de estilo se cierra al cambiar de herramienta, y la tarjeta de bienvenida ya no se monta sobre la galería vacía en tablet.
+- Accesibilidad: TalkBack anuncia la herramienta y el color elegidos (con su nombre) y cuántos elementos tiene el dibujo.
+
 ## [0.2.0] - 2026-12-16
 
 - Corregido: los rectángulos, rombos, flechas y líneas con esquinas redondeadas se guardaban dañados (aparecían como "Unknown" en Obsidian). Al abrir un dibujo afectado se repara solo; ábrelo y edítalo una vez para que se guarde bien.

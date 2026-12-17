@@ -10,7 +10,9 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavKey
@@ -44,6 +46,8 @@ fun InkvaultApp(openUri: String?, onUriConsumed: () -> Unit, onUpdateSettings: (
     }
     val goBack: () -> Unit = remember(backStack) { { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) } }
 
+    SharedTransitionLayout {
+    CompositionLocalProvider(LocalSharedTransitionScope provides this) {
     NavDisplay(
         backStack = backStack,
         onBack = goBack,
@@ -72,6 +76,8 @@ fun InkvaultApp(openUri: String?, onUriConsumed: () -> Unit, onUpdateSettings: (
             }
         },
     )
+    }
+    }
 }
 
 private fun forward(): ContentTransform =

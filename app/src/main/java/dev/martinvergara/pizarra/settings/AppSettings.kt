@@ -38,6 +38,9 @@ enum class PenButton { Eraser, Select }
 /** Canvas colors: follow the app theme (dark inverts like Excalidraw does), or always light/dark. */
 enum class CanvasTheme { FollowApp, Light, Dark }
 
+/** Gallery order. */
+enum class GallerySort { Recent, Name, Oldest }
+
 /** A saved pen: kind (pen or highlighter), color and width, one tap away in the pen options. */
 data class PenPreset(val highlighter: Boolean, val color: String, val width: Double) {
     fun encode() = "${if (highlighter) "h" else "p"}|$color|$width"
@@ -78,6 +81,9 @@ data class AppSettings(
     val shapeRecognition: Boolean = true,
     val snapToGrid: Boolean = false,
     val penPresets: List<PenPreset> = PenPreset.defaults,
+    val gallerySort: GallerySort = GallerySort.Recent,
+    /** Drawings pinned to the top of the gallery, by uri. */
+    val pinned: Set<String> = emptySet(),
 )
 
 val LocalAppSettings = staticCompositionLocalOf { AppSettings() }
@@ -105,6 +111,8 @@ class SettingsRepository(private val context: Context) {
         val shapeRecognition = booleanPreferencesKey("shape_recognition")
         val snapToGrid = booleanPreferencesKey("snap_to_grid")
         val penPresets = stringPreferencesKey("pen_presets")
+        val gallerySort = stringPreferencesKey("gallery_sort")
+        val pinned = androidx.datastore.preferences.core.stringSetPreferencesKey("pinned")
     }
 
     private fun read(p: Preferences): AppSettings {
@@ -129,6 +137,8 @@ class SettingsRepository(private val context: Context) {
             shapeRecognition = p[Keys.shapeRecognition] ?: d.shapeRecognition,
             snapToGrid = p[Keys.snapToGrid] ?: d.snapToGrid,
             penPresets = p[Keys.penPresets]?.let { v -> v.split(';').filter { it.isNotBlank() }.mapNotNull(PenPreset::decode) } ?: d.penPresets,
+            gallerySort = p[Keys.gallerySort].toEnum(d.gallerySort),
+            pinned = p[Keys.pinned] ?: d.pinned,
         )
     }
 
@@ -152,6 +162,8 @@ class SettingsRepository(private val context: Context) {
         p[Keys.shapeRecognition] = s.shapeRecognition
         p[Keys.snapToGrid] = s.snapToGrid
         p[Keys.penPresets] = s.penPresets.joinToString(";") { it.encode() }
+        p[Keys.gallerySort] = s.gallerySort.name
+        p[Keys.pinned] = s.pinned
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map(::read)

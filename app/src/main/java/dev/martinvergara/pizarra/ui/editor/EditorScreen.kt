@@ -87,7 +87,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextRange
@@ -108,6 +110,7 @@ import dev.martinvergara.pizarra.editor.SaveStatus
 import dev.martinvergara.pizarra.editor.Tool
 import dev.martinvergara.pizarra.scene.Element
 import dev.martinvergara.pizarra.settings.AppSettings
+import dev.martinvergara.pizarra.ui.sharedDrawing
 import dev.martinvergara.pizarra.settings.CanvasTheme
 import dev.martinvergara.pizarra.settings.Hand
 import dev.martinvergara.pizarra.settings.LocalAppSettings
@@ -159,7 +162,7 @@ fun EditorScreen(path: String?, onBack: () -> Unit, onUpdateSettings: ((AppSetti
     }
     val leave: () -> Unit = { vm.save(); onBack() }
 
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+    Box(Modifier.fillMaxSize().sharedDrawing(path, isEditor = true).background(MaterialTheme.colorScheme.surface)) {
         when {
             vm.loadError != null -> LoadError(vm.loadError!!, leave)
             editor != null -> Editor(vm, editor, leave, onUpdateSettings)
@@ -219,6 +222,8 @@ private fun Editor(vm: EditorViewModel, state: EditorState, onBack: () -> Unit, 
 
     val selectTool: (Tool) -> Unit = {
         if (it == state.tool) showProperties = !showProperties else {
+            // Another tool's options would be the wrong ones; close them
+            showProperties = false
             state.tool = it
             state.selection = emptySet()
             redraw()
@@ -240,6 +245,7 @@ private fun Editor(vm: EditorViewModel, state: EditorState, onBack: () -> Unit, 
     val fitButton = @Composable { RoundButton(Icons.Outlined.CenterFocusStrong, stringResource(R.string.editor_reset_view)) { canvasView?.fitToContent() } }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
+        val canvasLabel = pluralStringResource(R.plurals.canvas_description, state.scene.visible.size, state.scene.visible.size)
         AndroidView(
             factory = { ctx ->
                 CanvasView(ctx, state, vm.renderer).also { view ->
@@ -255,6 +261,7 @@ private fun Editor(vm: EditorViewModel, state: EditorState, onBack: () -> Unit, 
                 view.showGrid = settings.grid
                 view.haptics = settings.haptics
                 view.shapeRecognition = settings.shapeRecognition
+                view.contentDescription = canvasLabel
                 state.snapToGrid = settings.snapToGrid
                 view.accentColor = accent
                 view.gridColor = gridColor
@@ -455,7 +462,7 @@ private fun ToolButton(tool: Tool, selected: Boolean, vertical: Boolean, onClick
             .then(if (vertical) Modifier.size(width = 48.dp, height = long) else Modifier.size(width = long, height = 48.dp))
             .clip(RoundedCornerShape(24.dp))
             .background(container)
-            .clickable(role = Role.RadioButton, onClickLabel = label, onClick = onClick),
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(tool.icon, contentDescription = label, tint = content)

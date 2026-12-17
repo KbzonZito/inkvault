@@ -83,6 +83,10 @@ class EditingFeaturesTest {
         assertTrue(pieces[0].x + pieces[0].width < 100)
         assertTrue(pieces[1].x > 100)
         assertEquals(pieces[1].points.size, pieces[1].pressures.size)
+        // The cut ends thin out; the original ends keep their pressure
+        assertTrue(pieces[0].pressures.last() < 0.2f)
+        assertEquals(0.5f, pieces[0].pressures.first(), 0.001f)
+        assertTrue(pieces[1].pressures.first() < 0.2f)
         // A path that misses leaves the stroke alone
         assertNull(state.eraseFromFreedraw(e, listOf(Vec(0.0, 100.0), Vec(200.0, 100.0)), 8.0))
         // Crossing between two far-apart points still cuts
