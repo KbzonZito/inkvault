@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-16
+
 - Galería: mueve dibujos a otra carpeta de la bóveda (o a una nueva), filtra por carpeta con los chips de abajo, fija tus favoritos arriba y ordena por más recientes, nombre o más antiguos.
 - Al abrir un dibujo, su miniatura se expande hasta el editor, y se encoge de vuelta al cerrarlo.
 - El borrador parcial deja las puntas afinadas en los cortes, en vez de romas.

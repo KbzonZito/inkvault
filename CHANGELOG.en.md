@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-16
+
 - Gallery: move drawings to another vault folder (or a new one), filter by folder with the chips at the bottom, pin favorites to the top, and sort by most recent, name or oldest.
 - Opening a drawing grows its thumbnail into the editor, and closing it shrinks it back.
 - The partial eraser leaves tapered tips where it cuts, instead of blunt ends.
