@@ -111,6 +111,156 @@ scripts/release.sh X.Y.Z
 
 Cada fase termina con un APK de prueba instalable y una entrada en el CHANGELOG. Fases 1 y 2 se hacen en modo plan.
 
+## Siguientes fases (v0.3 en adelante)
+
+Planeado el 2026-12-16, después de la v0.2.0. Orden recomendado: 10 → 11 → 12 → 13 → 14 → 15 → 16 → 17. Cada fase es una versión menor (0.3, 0.4…) y se puede reordenar.
+
+| Fase | Contenido | Nivel | Estado |
+| --- | --- | --- | --- |
+| 10 | **Pendientes y pulido**: lo marcado ⏳ arriba, galería más útil, detalles visuales | 🟡 | |
+| 11 | **Captura rápida con el S Pen**: abrir Inkvault desde la pantalla bloqueada, mosaico y accesos directos, compartir hacia la app, insertar en una nota | 🟠 | |
+| 12 | **Más herramientas de edición**: agrupar, bloquear, alinear, voltear, líneas de varios puntos, flechas en codo, colores libres, imágenes, enlaces a notas | 🟠 | |
+| 13 | **Escritura a mano → texto**: convertir trazos en texto y buscar dentro de los dibujos | 🟠 | |
+| 14 | **Rendimiento y seguridad de los datos**: dibujos grandes fluidos, historial de versiones, recuperación tras un cierre inesperado | 🔴 | |
+| 15 | **Tablet con teclado y ratón**: atajos, trackpad, DeX y ventanas, minimapa y zoom | 🟡 | |
+| 16 | **Biblioteca, plantillas y fondos** compatibles con el plugin | 🟡 | |
+| 17 | **Presentar y exportar**: marcos, modo presentación, puntero láser, PDF | 🟡 | |
+
+### Fase 10 — Pendientes y pulido (🟡)
+
+- **Galería**:
+  - mover dibujos entre carpetas de la bóveda, con un selector de carpeta;
+  - ver subcarpetas como filtros (chips abajo, al alcance del pulgar);
+  - recientes arriba;
+  - fijar dibujos favoritos;
+  - ordenar por fecha o nombre.
+- **Transición compartida** miniatura → editor, y animación de vuelta al cerrar el dibujo.
+- **Borrador parcial**: que los trozos conserven el afinado de la punta (hoy el corte queda romo) recalculando las presiones en los extremos.
+- **Arreglos visuales vistos en las pruebas**:
+  - la tarjeta de bienvenida se monta sobre el estado vacío en tablet;
+  - el panel de propiedades queda abierto al cambiar de herramienta.
+- **Accesibilidad**:
+  - etiquetas para TalkBack en toda la barra;
+  - descripción del dibujo por número de elementos;
+  - contraste del lienzo oscuro;
+  - texto grande en Ajustes.
+- **Medir la latencia** en tu S24 Ultra y tu Tab S9 (registro de tiempos de entrada a pantalla en la versión de desarrollo) y ajustar la predicción de Ink si hace falta.
+- **Probar con tus dibujos de escritorio** y convertir los problemas que salgan en tests (ver "Pendiente de decidir").
+
+### Fase 11 — Captura rápida con el S Pen (🟠)
+
+- **App de notas del sistema (Android 14+)**: declarar el rol de notas (`android.app.role.NOTES`, `ACTION_CREATE_NOTE`). Así, al sacar el lápiz o al pulsar su botón con la pantalla bloqueada, se abre un lienzo nuevo encima del bloqueo, y lo dibujado se guarda en la bóveda. Por privacidad, desde la pantalla bloqueada no se muestra la galería.
+  - ⚠️ En Samsung, sacar el S Pen abre Air Command y no este rol. Hay que probar qué se puede asignar en tus equipos. Plan B: acceso directo en Air Command a "Nuevo dibujo".
+- **Mosaico de Ajustes rápidos** "Nuevo dibujo" y **accesos directos** de la app (mantener el ícono): nuevo dibujo, último dibujo, dibujos fijados.
+- **Widget** con los últimos dibujos y un botón "Nuevo" (Glance, Material 3).
+- **Recibir desde otras apps**:
+  - compartir una imagen o captura crea un dibujo con la imagen para anotarla encima;
+  - compartir texto crea un elemento de texto.
+- **Insertar en una nota**: botón "Copiar enlace" que pone `![[Dibujo.excalidraw]]` en el portapapeles para pegarlo en Obsidian, y "Abrir en Obsidian" (`obsidian://open?vault=…&file=…`).
+- **Nombre del dibujo**: al primer guardado, sugerir uno a partir del primer texto escrito, en vez de solo la fecha.
+
+### Fase 12 — Más herramientas de edición (🟠)
+
+- **Agrupar / desagrupar**: `groupIds`, igual que Excalidraw. Un toque selecciona el grupo y un doble toque entra en él.
+- **Bloquear elementos**: `locked`; el elemento no se mueve ni se borra hasta desbloquearlo.
+- **Alinear y distribuir** la selección (izquierda, centro, derecha, arriba, medio, abajo; repartir en horizontal o vertical) y **voltear** en horizontal o vertical.
+- **Líneas y flechas de varios puntos**: tocar para añadir puntos y doble toque para terminar, curvas suaves (`roundness` en líneas), y **flechas en codo** (`elbowed`, como el Excalidraw actual).
+- **Colores**:
+  - selector libre (rueda HSV + hexadecimal);
+  - cuentagotas para tomar un color del dibujo;
+  - paleta propia guardada en Ajustes;
+  - colores recientes.
+- **Insertar imagen** desde la galería o la cámara. Se guarda en la carpeta de adjuntos de la bóveda y se enlaza en `## Embedded Files`, como hace el plugin.
+- **Enlaces en elementos** (campo `link`):
+  - ver el ícono de enlace en el lienzo;
+  - tocarlo abre la nota en Obsidian o la URL;
+  - añadir un enlace a una nota de la bóveda con un buscador.
+- **Texto**:
+  - texto en flechas (etiquetas de flecha, `containerId` en flechas);
+  - ajustar el texto a un ancho fijo;
+  - redimensionar texto cambiando el tamaño de letra.
+- **Presión**: curva de presión configurable (suave, normal, firme) y grosor mínimo, porque el S Pen tiene 4096 niveles.
+
+### Fase 13 — Escritura a mano → texto (🟠)
+
+- **Reconocimiento en el teléfono**, sin enviar nada a internet, con ML Kit Digital Ink Recognition en inglés y español:
+  - seleccionas trazos y eliges "Convertir en texto";
+  - el texto queda en el mismo lugar, color y tamaño aproximado;
+  - se puede deshacer.
+- **Escritura directa en cajas de texto**: Android 14+ convierte la escritura a mano en texto en los campos de texto, con `handwritingDelegate` en el editor de texto.
+- **Buscar dentro de los dibujos** desde la galería: indexar los `## Text Elements` de cada archivo (Room) y, si se activa, el texto reconocido de los trazos.
+- ⚠️ ML Kit descarga el modelo de cada idioma una vez (unos 20 MB) desde los servidores de Google. El reconocimiento funciona sin conexión, pero la descarga inicial sí la necesita. Va desactivado por defecto y se explica en Ajustes.
+
+### Fase 14 — Rendimiento y seguridad de los datos (🔴, modo plan)
+
+- **Dibujos grandes**:
+  - prueba de carga con 5.000 elementos y 200 imágenes;
+  - mosaicos en caché por nivel de zoom;
+  - dibujo simplificado mientras se mueve el lienzo;
+  - ignorar lo que está fuera de la pantalla, con un índice espacial.
+  - Meta: 60 fps al mover y hacer zoom en la Tab S9.
+- **Historial de versiones local**: copias automáticas en la app (no en la bóveda) cada cierto tiempo y al cerrar, con una lista para ver y restaurar una versión. Complementa el historial de Obsidian Sync.
+- **Recuperación tras un cierre inesperado**: diario de cambios local que se reaplica al volver a abrir el dibujo.
+- **Deshacer que sobrevive** a cerrar y abrir el dibujo, durante la misma sesión.
+- **Compatibilidad**:
+  - tests contra los archivos de ejemplo del plugin y de excalidraw.com;
+  - aviso si un archivo viene de una versión del formato más nueva que la conocida, abriéndolo en modo seguro.
+- **Archivos pesados**: guardado incremental en segundo plano y aviso si la carpeta de la bóveda dejó de tener permiso (SAF revocado).
+
+### Fase 15 — Tablet con teclado y ratón (🟡)
+
+- **Atajos de teclado** (Book Cover Keyboard de la Tab S9), los mismos de Excalidraw:
+  - V, P, R, O, D, A, L, T, E para las herramientas;
+  - Ctrl+Z, Ctrl+Y, Ctrl+C, Ctrl+V, Ctrl+D, Supr, Ctrl+A;
+  - Ctrl+G para agrupar;
+  - flechas para mover, Shift para mover más;
+  - hoja de atajos con Ctrl+/.
+- **Ratón y trackpad**:
+  - la rueda desplaza y Ctrl+rueda hace zoom;
+  - pellizco en el trackpad;
+  - clic derecho abre un menú contextual;
+  - cursor según la herramienta.
+- **DeX, ventanas libres, pantalla dividida y plegables**: que el diseño se adapte a cualquier tamaño, mantener el dibujo al cambiar de tamaño, y arrastrar y soltar imágenes y texto desde otras apps.
+- **Navegación**:
+  - indicador de zoom con toque para volver al 100%;
+  - minimapa opcional en una esquina;
+  - doble toque con dos dedos para ajustar el dibujo a la pantalla;
+  - rotar el lienzo con dos dedos (opcional).
+
+### Fase 16 — Biblioteca, plantillas y fondos (🟡)
+
+- **Biblioteca de Excalidraw** (`.excalidrawlib`):
+  - importar archivos y abrir enlaces de libraries.excalidraw.com;
+  - usar la misma librería que el plugin si está en la bóveda;
+  - panel con búsqueda para arrastrar formas;
+  - guardar la selección como elemento de biblioteca.
+- **Plantillas de dibujo**: usar la carpeta de plantillas del plugin (`Excalidraw/Template.excalidraw`) y algunas incluidas (mapa mental, Kanban, diagrama de flujo, línea de tiempo).
+- **Fondos del lienzo**: puntos, cuadrícula, líneas de cuaderno, lisa; y color de fondo por dibujo (`viewBackgroundColor`, que el plugin respeta).
+- **Estilos guardados**: guardar el estilo de un elemento (colores, trazo, relleno, fuente) y aplicarlo a otros, como "copiar estilo / pegar estilo".
+
+### Fase 17 — Presentar y exportar (🟡)
+
+- **Marcos (frames)**: crearlos, nombrarlos y mover su contenido con ellos. Hoy se muestran como marcador.
+- **Modo presentación**: los marcos son diapositivas, a pantalla completa. Se avanza con un deslizamiento o con el botón del S Pen (el gesto Air Actions "siguiente" llega como tecla multimedia).
+- **Puntero láser** que se desvanece, para presentar o para explicar en una videollamada.
+- **Exportar**:
+  - PDF con una página por marco o del dibujo completo;
+  - PNG con fondo transparente, escala 1×/2×/3× y solo la selección;
+  - copiar como imagen al portapapeles.
+- **Anotar PDFs**: importar páginas de un PDF como imágenes, como hace el plugin con `![[archivo.pdf#page=3]]`, para escribir encima con el lápiz. Es grande; quizás va en una fase propia.
+
+### Ideas para más adelante (sin fase)
+
+- **Mermaid → diagrama**: pegar código Mermaid y convertirlo en formas y flechas editables, como "Text to diagram" de Excalidraw.
+- **Pinceles extra solo para dibujar libre** (lápiz grafito con inclinación, acuarela). En Obsidian se verían como trazo normal, porque el formato no los admite, así que habría que decidir si vale la pena.
+- **Modo de una mano en teléfono**: deslizar desde el borde inferior para cambiar de herramienta sin mirar la barra.
+- **Copias de seguridad** de los ajustes (favoritos, paleta, biblioteca) en la bóveda, para tenerlos en ambos dispositivos.
+- **Wear OS**: botón en el reloj para crear un dibujo nuevo en el teléfono. Poco valor; solo si sobra tiempo.
+
+### Propuesta de qué sería Pro (Fase 8)
+
+Todo lo que existe hoy sigue gratis. Propuesta para Pro: escritura → texto y búsqueda dentro de los dibujos (13), historial de versiones (14), plantillas y biblioteca (16), y presentación y PDF (17). La versión de GitHub incluiría todo y pediría una propina opcional, igual que Bookloft. Por decidir.
+
 ## Riesgos
 
 | Riesgo | Mitigación |
@@ -124,5 +274,7 @@ Cada fase termina con un APK de prueba instalable y una entrada en el CHANGELOG.
 ## Pendiente de decidir
 
 - Revisar **Inkvault** en Play e INAPI antes de publicar en Play.
-- **Qué es Pro** (Fase 8).
+- **Qué es Pro** (Fase 8): hay una propuesta arriba.
+- **Escritura → texto (Fase 13)**: ¿aceptas que ML Kit descargue el modelo desde Google la primera vez?
+- **Captura desde la pantalla bloqueada (Fase 11)**: probar en tus equipos si Samsung deja asignar el rol de notas o si hay que usar Air Command.
 - Necesito **2–3 dibujos `.excalidraw.md` de escritorio** con formas, flechas, texto, trazos e imagen para los tests de la Fase 2. Dime en qué carpeta de tu bóveda están.
