@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-18
+
 - Tus dibujos de Obsidian en `.md` ya aparecen: la app revisa toda la bóveda y reconoce los archivos del plugin de Excalidraw aunque no terminen en `.excalidraw.md`. Los dibujos nuevos usan la carpeta, el nombre y la extensión que configuraste en el plugin.
 - Las herramientas se recuerdan entre dibujos y al reiniciar: lápiz, grosor, color, tipo de borrador, forma y modo de selección.
 - Los paneles de herramientas se cierran al tocar fuera, y los colores ya no se salen del borde.

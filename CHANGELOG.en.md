@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-18
+
 - Your Obsidian drawings saved as `.md` now show up: the app scans the whole vault and recognizes Excalidraw plugin files even when they don't end in `.excalidraw.md`. New drawings use the folder, name and extension set in the plugin.
 - Tools are remembered across drawings and restarts: pen, width, color, eraser type, shape and selection mode.
 - Tool panels close when you tap outside them, and color swatches no longer overflow the edge.
