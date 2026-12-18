@@ -1,0 +1,23 @@
+Inkvault is a hand-drawn whiteboard made for the S Pen. Drawings are saved straight into your Obsidian vault as Excalidraw files, so they open in the Obsidian Excalidraw plugin on desktop, and the other way round.
+
+<b>Pen first</b>
+• Low-latency strokes with pressure
+• Hold the pen still to turn a sketch into a neat shape
+• Pen button to erase or select, double press to undo
+
+<b>Diagrams</b>
+• Rectangles, ellipses, diamonds and arrows that stick to shapes
+• Text inside shapes, next-shape handles, groups, locking
+• Links to notes in your vault
+
+<b>Your files</b>
+• Regular .excalidraw.md files in the folder you choose
+• Works with Obsidian Sync, Syncthing or any folder sync
+• Autosave, crash recovery and a local version history
+
+<b>Quick to start</b>
+• Quick Settings tile, home screen widget and shortcuts
+• Lock screen note shortcut on supported devices
+• Share images or text with Inkvault to draw on them
+
+Free and open source. No ads, no accounts, no tracking: Inkvault has no internet access.

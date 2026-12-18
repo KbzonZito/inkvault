@@ -114,6 +114,8 @@ data class Element(
     val autoResize: Boolean = true,
     // image
     val fileId: String? = null,
+    /** A note (`[[Note]]`) or web address the element links to. */
+    val link: String? = null,
     /** Text as written in the markdown `## Text Elements` section (may hold [[links]]); null once edited here. */
     val markdownText: String? = null,
     val raw: JsonObject = JsonObject(emptyMap()),
@@ -205,6 +207,7 @@ data class Element(
                 lineHeight = json.dbl("lineHeight") ?: 1.25,
                 autoResize = json.bool("autoResize") ?: true,
                 fileId = json.str("fileId"),
+                link = json.str("link")?.takeIf { it.isNotBlank() },
                 raw = json,
             )
         }
@@ -264,7 +267,7 @@ data class Element(
             JsonArray(list.map { JsonObject(mapOf("id" to JsonPrimitive(it.id), "type" to JsonPrimitive(it.type))) })
         } ?: JsonNull)
         put("updated", JsonPrimitive(if (updated > 0) updated else System.currentTimeMillis()))
-        if (!out.containsKey("link")) put("link", JsonNull)
+        put("link", link?.let { JsonPrimitive(it) } ?: JsonNull)
         put("locked", JsonPrimitive(locked))
 
         if (hasPoints) {
@@ -297,7 +300,11 @@ data class Element(
             put("autoResize", JsonPrimitive(autoResize))
             put("lineHeight", num(lineHeight))
         }
-        if (type == ElementType.IMAGE && fileId != null) put("fileId", JsonPrimitive(fileId))
+        if (type == ElementType.IMAGE && fileId != null) {
+            put("fileId", JsonPrimitive(fileId))
+            if (!out.containsKey("status")) put("status", JsonPrimitive("saved"))
+            if (!out.containsKey("scale")) put("scale", JsonArray(listOf(JsonPrimitive(1), JsonPrimitive(1))))
+        }
         return JsonObject(out)
     }
 }

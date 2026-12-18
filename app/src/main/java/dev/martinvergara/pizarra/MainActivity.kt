@@ -23,15 +23,25 @@ import dev.martinvergara.pizarra.ui.InkvaultApp
 import dev.martinvergara.pizarra.ui.theme.InkvaultTheme
 import dev.martinvergara.pizarra.ui.theme.isDark
 import kotlinx.coroutines.launch
+import dev.martinvergara.pizarra.launch.LaunchRequest
+import dev.martinvergara.pizarra.launch.Launches
+import dev.martinvergara.pizarra.launch.PendingShare
 
 // AppCompatActivity: lets the in-app language picker work on every Android version
-class MainActivity : AppCompatActivity() {
-    private var openUri by androidx.compose.runtime.mutableStateOf<String?>(null)
+open class MainActivity : AppCompatActivity() {
+    private var request by androidx.compose.runtime.mutableStateOf<LaunchRequest?>(null)
+
+    /** Only a new drawing, never the gallery (see QuickNoteActivity). */
+    protected open val quickNote = false
 
     private fun handle(intent: android.content.Intent?) {
-        if (intent?.action == android.content.Intent.ACTION_VIEW || intent?.action == android.content.Intent.ACTION_EDIT) {
-            openUri = intent.data?.toString()
-        }
+        request = when (intent?.action) {
+            android.content.Intent.ACTION_VIEW, android.content.Intent.ACTION_EDIT -> intent.data?.toString()?.let { LaunchRequest.Open(it) }
+            android.content.Intent.ACTION_SEND, android.content.Intent.ACTION_SEND_MULTIPLE ->
+                PendingShare.read(this, intent)?.let { PendingShare.put(it); LaunchRequest.Shared }
+            Launches.ACTION_NEW_DRAWING, "android.intent.action.CREATE_NOTE" -> LaunchRequest.New
+            else -> null
+        } ?: request
     }
 
     override fun onNewIntent(intent: android.content.Intent) {
@@ -44,6 +54,11 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         val repository = SettingsRepository(applicationContext)
         if (savedInstanceState == null) handle(intent)
+        if (quickNote) {
+            // Over the lock screen; the drawing is saved to the vault as usual
+            setShowWhenLocked(true)
+            if (request == null) request = LaunchRequest.New
+        }
 
         setContent {
             val loaded: AppSettings? by repository.settings.collectAsStateWithLifecycle(initialValue = null)
@@ -65,8 +80,10 @@ class MainActivity : AppCompatActivity() {
                 InkvaultTheme(settings) {
                     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                         InkvaultApp(
-                            openUri = openUri,
-                            onUriConsumed = { openUri = null },
+                            request = request,
+                            onRequestConsumed = { request = null },
+                            quickNote = quickNote,
+                            onFinish = { finish() },
                             onUpdateSettings = { transform ->
                                 lifecycleScope.launch { repository.update(transform) }
                             },

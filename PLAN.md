@@ -1,6 +1,6 @@
 # Inkvault — Hoja de ruta
 
-> Estado: **v0.4.0**, Fases 0–13 listas (salvo lo marcado ⏳) · Creado: 2026-12-15 · Meta siguiente: **1.0**, gratis y solo en GitHub (ver "Camino a la 1.0")
+> Estado: **v1.0.0-rc.1**, Fases 0–15, 17 y 21 listas (salvo lo marcado ⏳) · Creado: 2026-12-15 · Siguiente: dos semanas de uso con las versiones candidatas y luego la **1.0.0** (ver "Criterios")
 > Pizarra infinita nativa para Android con S Pen, estilo "a mano", que guarda directo en la bóveda de Obsidian como `.excalidraw.md` y abre los dibujos hechos en escritorio.
 
 Niveles de pensamiento (esfuerzo sugerido para Claude):
@@ -145,12 +145,12 @@ Si prefieres llegar antes a la 1.0, la Fase 15 puede bajar a la 1.1, salvo las i
 
 - [ ] Ningún error conocido que pierda o dañe dibujos.
 - [ ] Los dibujos del plugin abren, se editan y se guardan sin perder nada: tests con archivos del plugin, de excalidraw.com y de tu bóveda.
-- [ ] Historial de versiones y recuperación tras un cierre funcionando (Fase 17).
+- [x] Historial de versiones y recuperación tras un cierre funcionando (Fase 17).
 - [ ] Todo lo marcado ⏳ está resuelto o movido a propósito a una 1.x.
 - [ ] Probado en tu Tab S9 y tu S24 Ultra: latencia, rechazo de palma, botón del S Pen, sin línea recta al levantar el lápiz, arranque en menos de 500 ms.
 - [ ] Dos semanas de uso diario con las versiones candidatas sin cierres.
 - [ ] Una actualización desde la v0.1.0 hasta la 1.0 conserva ajustes, favoritos y dibujos.
-- [ ] README, guía de uso, privacidad, licencias dentro de la app y donaciones listas (Fase 21).
+- [x] README, guía de uso, privacidad, licencias dentro de la app y donaciones listas (Fase 21).
 - [ ] Accesibilidad revisada: TalkBack, contraste en claro, oscuro y lienzo oscuro, letra al 200 %.
 
 ## Siguientes fases (v0.3 en adelante)
@@ -163,14 +163,14 @@ Planeado el 2026-12-16, después de la v0.2.0. Orden recomendado: 10 → 11 → 
 | 11 | **Tus dibujos de Obsidian y arreglos de uso**: archivos `.md` del plugin, herramientas que se recuerdan, ventanas que se cierran solas, puntos de las formas siempre usables, selección con el dedo y por contacto, imán al redimensionar, trazo sin destello | 🟠 | ✅ v0.4.0. ⏳ Confirmar en tu S Pen que ya no aparece la línea recta al levantar el lápiz; probar con los `.md` de tu bóveda |
 | 12 | **Diagramas**: texto en formas fácil de usar, etiquetas en flechas, uniones de flechas más claras, crear la forma siguiente con un toque, flechas en codo, guías para alinear | 🔴 | ✅ v0.4.0, con alinear y repartir y reconocimiento de polígonos |
 | 13 | **Rendimiento y comodidad**: arranque y galería más rápidos, lienzo más fluido, detalles para el S Pen | 🟡 | ✅ v0.4.0. ⏳ Medir el arranque en tu Tab S9 |
-| 14 | **Captura rápida con el S Pen**: abrir Inkvault desde la pantalla bloqueada, mosaico y accesos directos, compartir hacia la app, insertar en una nota | 🟠 | |
-| 15 | **Más herramientas de edición**: agrupar, bloquear, voltear, líneas de varios puntos, colores libres, imágenes, enlaces a notas | 🟠 | |
+| 14 | **Captura rápida con el S Pen**: abrir Inkvault desde la pantalla bloqueada, mosaico y accesos directos, compartir hacia la app, insertar en una nota | 🟠 | ✅ 1.0.0-rc.1: mosaico, widget, accesos directos, nota desde la pantalla de bloqueo (`CREATE_NOTE`), compartir imágenes y texto, insertar imagen o foto, copiar `![[…]]` y abrir en Obsidian, nombre desde el primer texto. ⏳ Probar la nota de bloqueo en tu S24 |
+| 15 | **Más herramientas de edición**: agrupar, bloquear, voltear, líneas de varios puntos, colores libres, imágenes, enlaces a notas | 🟠 | ✅ 1.0.0-rc.1: agrupar, bloquear, voltear, selector de color libre con recientes, imágenes, enlaces a notas y webs, curva de presión. Líneas de varios puntos pasan a la 1.1 |
 | 16 | **Escritura a mano → texto**: convertir trazos en texto y buscar dentro de los dibujos | 🟠 | |
-| 17 | **Rendimiento y seguridad de los datos**: dibujos grandes fluidos, historial de versiones, recuperación tras un cierre inesperado | 🔴 | |
+| 17 | **Rendimiento y seguridad de los datos**: dibujos grandes fluidos, historial de versiones, recuperación tras un cierre inesperado | 🔴 | ✅ 1.0.0-rc.1: historial local (al abrir y cada 10 min, 30 copias, 200 MB), diario de cambios sin guardar con recuperación (también dibujos nuevos), deshacer al reabrir, modo solo lectura para formatos nuevos, aviso de acceso perdido a la bóveda |
 | 18 | **Tablet con teclado y ratón**: atajos, trackpad, DeX y ventanas, minimapa y zoom | 🟡 | |
 | 19 | **Biblioteca, plantillas y fondos** compatibles con el plugin | 🟡 | |
 | 20 | **Presentar y exportar**: marcos, modo presentación, puntero láser, PDF | 🟡 | |
-| 21 | **Preparar la 1.0**: estabilidad, documentación, licencias, donaciones, distribución, accesibilidad, pruebas en tus equipos | 🟠 | |
+| 21 | **Preparar la 1.0**: estabilidad, documentación, licencias, donaciones, distribución, accesibilidad, pruebas en tus equipos | 🟠 | ✅ 1.0.0-rc.1: informe local de cierres con aviso en GitHub, licencias, ayuda de gestos, tarjeta de apoyo, exportar ajustes, README, PRIVACY, CONTRIBUTING, plantillas de issues, FUNDING, metadatos fastlane, `mapping.txt` y pre-releases en CI. ⏳ Revisión de accesibilidad y pruebas en tus equipos |
 
 ### Fase 10 — Pendientes y pulido (🟡)
 

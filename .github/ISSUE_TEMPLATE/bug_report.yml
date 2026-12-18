@@ -1,0 +1,31 @@
+name: Bug report
+description: Something doesn't work as it should
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: And what did you expect instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open a drawing
+        2. ...
+  - type: textarea
+    id: details
+    attributes:
+      label: App and device
+      description: Settings → About → Copy device info. If the app crashed, it already copied the details for you; paste them here.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: files
+    attributes:
+      label: Screenshots or a drawing
+      description: Optional. Attach a screenshot, or the .excalidraw.md file if the problem is with a specific drawing (only if you're fine sharing it).

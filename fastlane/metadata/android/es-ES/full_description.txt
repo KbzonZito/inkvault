@@ -1,0 +1,23 @@
+Inkvault es una pizarra a mano alzada pensada para el S Pen. Los dibujos se guardan directo en tu bóveda de Obsidian como archivos de Excalidraw, así que se abren con el plugin Excalidraw en el escritorio, y al revés.
+
+<b>Lápiz primero</b>
+• Trazos con presión y baja latencia
+• Deja el lápiz quieto para convertir un boceto en una forma limpia
+• Botón del lápiz para borrar o seleccionar, doble pulsación para deshacer
+
+<b>Diagramas</b>
+• Rectángulos, elipses, rombos y flechas que se pegan a las formas
+• Texto dentro de formas, grupos, bloqueo
+• Enlaces a notas de tu bóveda
+
+<b>Tus archivos</b>
+• Archivos .excalidraw.md normales en la carpeta que elijas
+• Funciona con Obsidian Sync, Syncthing o cualquier sincronización
+• Guardado automático, recuperación y un historial de versiones local
+
+<b>Para empezar rápido</b>
+• Botón de Ajustes rápidos, widget y accesos directos
+• Nota desde la pantalla de bloqueo en equipos compatibles
+• Comparte imágenes o texto con Inkvault para dibujar encima
+
+Gratis y de código abierto. Sin anuncios, sin cuentas, sin rastreo: Inkvault no tiene acceso a internet.

@@ -69,6 +69,16 @@ import androidx.compose.material.icons.outlined.HorizontalDistribute
 import androidx.compose.material.icons.outlined.VerticalDistribute
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.TextFields
+import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.LayersClear
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.LockOpen
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.Flip
+import androidx.compose.material.icons.outlined.SwapVert
+import androidx.compose.foundation.layout.heightIn
+import dev.martinvergara.pizarra.launch.ObsidianLinks
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
@@ -155,9 +165,9 @@ private val Tool.label: Int
 private val WideLayout = 840.dp
 
 @Composable
-fun EditorScreen(path: String?, onBack: () -> Unit, onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit) {
+fun EditorScreen(path: String?, shared: Boolean = false, onBack: () -> Unit, onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit) {
     val vm: EditorViewModel = viewModel()
-    LaunchedEffect(path) { vm.open(path) }
+    LaunchedEffect(path) { vm.open(path, shared) }
     val editor = vm.editor
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
@@ -178,6 +188,18 @@ fun EditorScreen(path: String?, onBack: () -> Unit, onUpdateSettings: ((AppSetti
             vm.loadError != null -> LoadError(vm.loadError!!, leave)
             editor != null -> Editor(vm, editor, leave, onUpdateSettings)
         }
+    }
+
+    vm.recoverable?.let { entry ->
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text(stringResource(R.string.recover_title)) },
+            text = {
+                Text(stringResource(R.string.recover_body, android.text.format.DateUtils.formatDateTime(LocalContext.current, entry.time, android.text.format.DateUtils.FORMAT_SHOW_TIME or android.text.format.DateUtils.FORMAT_SHOW_DATE or android.text.format.DateUtils.FORMAT_ABBREV_MONTH)))
+            },
+            confirmButton = { TextButton(onClick = vm::recover) { Text(stringResource(R.string.recover_yes)) } },
+            dismissButton = { TextButton(onClick = vm::discardRecovery) { Text(stringResource(R.string.recover_discard)) } },
+        )
     }
 
     if (vm.conflict) {
@@ -220,6 +242,22 @@ private fun Editor(vm: EditorViewModel, state: EditorState, onBack: () -> Unit, 
     var showProperties by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
     var canvasView by remember { mutableStateOf<CanvasView?>(null) }
+    var linking by remember { mutableStateOf(false) }
+    var showHistory by remember { mutableStateOf(false) }
+    var photoUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    // Images go in the middle of what you're looking at
+    val viewCenter: () -> dev.martinvergara.pizarra.scene.Vec? = { canvasView?.let { v -> state.toScene(v.width / 2f, v.height / 2f) } }
+    val insertFrom: (android.net.Uri) -> Unit = { uri ->
+        scope.launch {
+            val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                try { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } } catch (_: Exception) { null }
+            }
+            if (bytes == null || !vm.insertImage(bytes, viewCenter())) android.widget.Toast.makeText(context, R.string.image_failed, android.widget.Toast.LENGTH_SHORT).show()
+            canvasView?.redraw()
+        }
+    }
+    val pickImage = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(insertFrom) }
+    val takePhoto = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.TakePicture()) { ok -> if (ok) photoUri?.let(insertFrom) }
 
     val canvasDark = when (settings.canvasTheme) {
         CanvasTheme.FollowApp -> settings.isDark()
@@ -263,6 +301,7 @@ private fun Editor(vm: EditorViewModel, state: EditorState, onBack: () -> Unit, 
                     canvasView = view
                     view.onDrawingChanged = { drawing = it }
                     view.onEditText = { e -> state.editingText = e; view.redraw() }
+                    view.onOpenLink = { link -> openLink(ctx, vm.vaultUri, link) }
                     view.post { view.fitToContent(animate = false) }
                 }
             },
@@ -272,6 +311,7 @@ private fun Editor(vm: EditorViewModel, state: EditorState, onBack: () -> Unit, 
                 view.showGrid = settings.grid
                 view.haptics = settings.haptics
                 view.penDoubleUndo = settings.penDoubleUndo
+                view.pressureGamma = settings.pressureCurve.gamma
                 view.shapeRecognition = settings.shapeRecognition
                 view.contentDescription = canvasLabel
                 state.snapToGrid = settings.snapToGrid
@@ -299,6 +339,19 @@ private fun Editor(vm: EditorViewModel, state: EditorState, onBack: () -> Unit, 
         }
 
         SaveIndicator(vm.status, Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 8.dp).alpha(uiAlpha))
+        if (vm.newerFormat) {
+            // A file from a newer plugin: look first, so nothing it holds gets lost by accident
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.tertiaryContainer,
+                modifier = Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 48.dp, start = 16.dp, end = 16.dp).widthIn(max = 560.dp),
+            ) {
+                Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.newer_format), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f, fill = false))
+                    TextButton(onClick = { vm.editAnyway(); redraw() }) { Text(stringResource(R.string.newer_format_edit)) }
+                }
+            }
+        }
 
         val wide = maxWidth >= WideLayout
         val history = @Composable { vertical: Boolean -> HistoryButtons(state, vertical) }
@@ -308,7 +361,7 @@ private fun Editor(vm: EditorViewModel, state: EditorState, onBack: () -> Unit, 
                 enter = fadeIn() + scaleIn(initialScale = 0.9f),
                 exit = fadeOut() + scaleOut(targetScale = 0.9f),
             ) {
-                SelectionActions(state, vertical, onStyle = { showProperties = !showProperties }, redraw = redraw, onText = { canvasView?.writeInSelection() }, onCopy = {
+                SelectionActions(state, vertical, onStyle = { showProperties = !showProperties }, redraw = redraw, onText = { canvasView?.writeInSelection() }, onLink = { linking = true }, onCopy = {
                     state.selectionAsClipboard()?.let { json ->
                         val cm = context.getSystemService(android.content.ClipboardManager::class.java)
                         cm.setPrimaryClip(android.content.ClipData.newPlainText("Excalidraw", json))
@@ -328,6 +381,8 @@ private fun Editor(vm: EditorViewModel, state: EditorState, onBack: () -> Unit, 
                     state, onClose = { showProperties = false }, redraw = redraw,
                     presets = settings.penPresets,
                     onPresetsChange = { list -> onUpdateSettings { s -> s.copy(penPresets = list) } },
+                    recentColors = settings.recentColors,
+                    onCustomColor = { c -> onUpdateSettings { s -> s.copy(recentColors = (listOf(c) + s.recentColors.filterNot { it.equals(c, true) }).take(8)) } },
                 )
             }
         }
@@ -391,10 +446,49 @@ private fun Editor(vm: EditorViewModel, state: EditorState, onBack: () -> Unit, 
             )
         }
 
+        if (linking) {
+            LinkDialog(
+                initial = state.selectionLink.orEmpty(),
+                notes = { vm.notes() },
+                onDismiss = { linking = false },
+                onSave = { state.setLink(it); linking = false; redraw() },
+            )
+        }
+        if (showHistory) {
+            VersionHistorySheet(vm, onDismiss = { showHistory = false }, onRestore = { vm.restore(it); showHistory = false; redraw() })
+        }
+
         if (showMenu) {
             EditorMenu(
                 title = vm.title,
                 onDismiss = { showMenu = false },
+                hasLocked = state.hasLocked,
+                isVault = vm.vaultUri != null,
+                onUnlockAll = { state.unlockAll(); state.tool = Tool.Select; redraw() },
+                onInsertImage = { pickImage.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                onTakePhoto = {
+                    val dir = java.io.File(context.cacheDir, "exports").apply { mkdirs() }
+                    val file = java.io.File(dir, "photo-${System.currentTimeMillis()}.jpg")
+                    val uri = androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".exports", file)
+                    photoUri = uri
+                    try { takePhoto.launch(uri) } catch (_: Exception) { android.widget.Toast.makeText(context, R.string.no_camera, android.widget.Toast.LENGTH_SHORT).show() }
+                },
+                onCopyLink = {
+                    scope.launch {
+                        val ref = vm.ensureSaved() ?: return@launch
+                        val cm = context.getSystemService(android.content.ClipboardManager::class.java)
+                        cm.setPrimaryClip(android.content.ClipData.newPlainText("Obsidian", ObsidianLinks.embed(ref)))
+                        if (android.os.Build.VERSION.SDK_INT < 33) android.widget.Toast.makeText(context, R.string.link_copied, android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                },
+                onOpenInObsidian = {
+                    scope.launch {
+                        val ref = vm.ensureSaved() ?: return@launch
+                        val uri = ObsidianLinks.openUri(vm.vaultUri, ref) ?: return@launch
+                        openExternal(context, uri)
+                    }
+                },
+                onHistory = { showHistory = true },
                 onRename = vm::rename,
                 onSelectAll = { state.tool = Tool.Select; state.selectAll(); redraw() },
                 onFit = { canvasView?.fitToContent() },
@@ -422,6 +516,92 @@ private fun Editor(vm: EditorViewModel, state: EditorState, onBack: () -> Unit, 
                 },
             )
         }
+    }
+}
+
+private fun openExternal(context: android.content.Context, uri: android.net.Uri) {
+    try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (_: android.content.ActivityNotFoundException) {
+        android.widget.Toast.makeText(context, if (uri.scheme == "obsidian") R.string.no_obsidian else R.string.no_app_for_link, android.widget.Toast.LENGTH_SHORT).show()
+    }
+}
+
+private fun openLink(context: android.content.Context, vaultUri: String?, link: String) {
+    val uri = ObsidianLinks.forElementLink(vaultUri, link)
+    if (uri == null) android.widget.Toast.makeText(context, R.string.no_app_for_link, android.widget.Toast.LENGTH_SHORT).show()
+    else openExternal(context, uri)
+}
+
+/** Link the selection to a note of the vault (searchable) or to a web address. */
+@Composable
+private fun LinkDialog(initial: String, notes: suspend () -> List<String>, onDismiss: () -> Unit, onSave: (String?) -> Unit) {
+    var text by remember { mutableStateOf(initial) }
+    var all by remember { mutableStateOf<List<String>>(emptyList()) }
+    LaunchedEffect(Unit) { all = notes() }
+    val query = text.removePrefix("[[").removeSuffix("]]").trim()
+    val matches = if (query.isEmpty() || query.contains("://")) all.take(5)
+        else all.filter { it.contains(query, ignoreCase = true) }.sortedBy { !it.substringAfterLast('/').startsWith(query, true) }.take(5)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.link_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                OutlinedTextField(text, { text = it }, singleLine = true, modifier = Modifier.fillMaxWidth(), placeholder = { Text(stringResource(R.string.link_hint)) })
+                for (note in matches) {
+                    Text(
+                        note.substringAfterLast('/'),
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { text = "[[$note]]" }.padding(horizontal = 8.dp, vertical = 10.dp),
+                    )
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(text) }) { Text(stringResource(R.string.action_done)) } },
+        dismissButton = {
+            Row {
+                if (initial.isNotEmpty()) TextButton(onClick = { onSave(null) }) { Text(stringResource(R.string.link_remove)) }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
+            }
+        },
+    )
+}
+
+/** Local copies of this drawing: tap one to bring it back (undoable). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun VersionHistorySheet(vm: EditorViewModel, onDismiss: () -> Unit, onRestore: (dev.martinvergara.pizarra.storage.LocalHistory.Version) -> Unit) {
+    var versions by remember { mutableStateOf<List<dev.martinvergara.pizarra.storage.LocalHistory.Version>?>(null) }
+    var confirm by remember { mutableStateOf<dev.martinvergara.pizarra.storage.LocalHistory.Version?>(null) }
+    LaunchedEffect(Unit) { versions = vm.versions() }
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.padding(bottom = 16.dp)) {
+            Text(stringResource(R.string.history_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+            Text(stringResource(R.string.history_summary), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 24.dp))
+            val list = versions
+            if (list != null && list.isEmpty()) {
+                Text(stringResource(R.string.history_empty), modifier = Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                items(list.orEmpty().size) { i ->
+                    val v = list!![i]
+                    val time = android.text.format.DateUtils.formatDateTime(
+                        androidx.compose.ui.platform.LocalContext.current, v.time,
+                        android.text.format.DateUtils.FORMAT_SHOW_DATE or android.text.format.DateUtils.FORMAT_SHOW_TIME or android.text.format.DateUtils.FORMAT_ABBREV_MONTH,
+                    )
+                    MenuItem("$time · ${android.text.format.Formatter.formatShortFileSize(androidx.compose.ui.platform.LocalContext.current, v.size)}") { confirm = v }
+                }
+            }
+        }
+    }
+    confirm?.let { v ->
+        AlertDialog(
+            onDismissRequest = { confirm = null },
+            title = { Text(stringResource(R.string.history_restore_title)) },
+            text = { Text(stringResource(R.string.history_restore_body)) },
+            confirmButton = { TextButton(onClick = { onRestore(v); confirm = null }) { Text(stringResource(R.string.history_restore)) } },
+            dismissButton = { TextButton(onClick = { confirm = null }) { Text(stringResource(R.string.action_cancel)) } },
+        )
     }
 }
 
@@ -515,7 +695,7 @@ private fun RoundButton(icon: ImageVector, label: String, onClick: () -> Unit) {
 private fun BackButton(onBack: () -> Unit) = RoundButton(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.editor_back), onBack)
 
 @Composable
-private fun SelectionActions(state: EditorState, vertical: Boolean, onStyle: () -> Unit, redraw: () -> Unit, onCopy: () -> Unit, onText: () -> Unit) {
+private fun SelectionActions(state: EditorState, vertical: Boolean, onStyle: () -> Unit, redraw: () -> Unit, onCopy: () -> Unit, onText: () -> Unit, onLink: () -> Unit) {
     Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.secondaryContainer, shadowElevation = 4.dp) {
         val sel = state.selectedElements
         val canWrite = sel.size == 1 && (sel[0].type in dev.martinvergara.pizarra.scene.ElementType.shapes || sel[0].isLinear)
@@ -548,8 +728,29 @@ private fun SelectionActions(state: EditorState, vertical: Boolean, onStyle: () 
             IconButton(onClick = onStyle) { Icon(Icons.Outlined.Palette, stringResource(R.string.action_style)) }
             IconButton(onClick = onCopy) { Icon(Icons.Outlined.ContentCopy, stringResource(R.string.action_copy)) }
             IconButton(onClick = { state.duplicateSelection(); redraw() }) { Icon(Icons.Outlined.ControlPointDuplicate, stringResource(R.string.action_duplicate)) }
-            IconButton(onClick = { state.bringToFront(); redraw() }) { Icon(Icons.Outlined.FlipToFront, stringResource(R.string.action_front)) }
-            IconButton(onClick = { state.sendToBack(); redraw() }) { Icon(Icons.Outlined.FlipToBack, stringResource(R.string.action_back)) }
+            Box {
+                var more by remember { mutableStateOf(false) }
+                IconButton(onClick = { more = true }) { Icon(Icons.Outlined.MoreHoriz, stringResource(R.string.action_more)) }
+                androidx.compose.material3.DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                    val item = @Composable { icon: ImageVector, label: Int, action: () -> Unit ->
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { Text(stringResource(label)) },
+                            leadingIcon = { Icon(icon, null) },
+                            onClick = { action(); redraw(); more = false },
+                        )
+                    }
+                    val units = state.selectedElements.filter { it.containerId == null }
+                    if (state.selectionIsGroup) item(Icons.Outlined.LayersClear, R.string.action_ungroup) { state.ungroup() }
+                    else if (units.size > 1) item(Icons.Outlined.Layers, R.string.action_group) { state.group() }
+                    if (state.selectionLocked) item(Icons.Outlined.LockOpen, R.string.action_unlock) { state.toggleLock() }
+                    else item(Icons.Outlined.Lock, R.string.action_lock) { state.toggleLock() }
+                    item(Icons.Outlined.Link, if (state.selectionLink != null) R.string.action_edit_link else R.string.action_link) { onLink() }
+                    item(Icons.Outlined.Flip, R.string.action_flip_h) { state.flip(horizontal = true) }
+                    item(Icons.Outlined.SwapVert, R.string.action_flip_v) { state.flip(horizontal = false) }
+                    item(Icons.Outlined.FlipToFront, R.string.action_front) { state.bringToFront() }
+                    item(Icons.Outlined.FlipToBack, R.string.action_back) { state.sendToBack() }
+                }
+            }
             IconButton(onClick = { state.deleteSelection(); redraw() }) { Icon(Icons.Outlined.Delete, stringResource(R.string.action_delete), tint = MaterialTheme.colorScheme.error) }
         }
         if (vertical) Column(Modifier.padding(4.dp)) { items() } else Row(Modifier.padding(horizontal = 4.dp)) { items() }
@@ -591,6 +792,14 @@ private fun TextEditor(element: Element, onChange: (String) -> Unit, onDone: (St
 private fun EditorMenu(
     title: String,
     onDismiss: () -> Unit,
+    hasLocked: Boolean,
+    isVault: Boolean,
+    onUnlockAll: () -> Unit,
+    onInsertImage: () -> Unit,
+    onTakePhoto: () -> Unit,
+    onCopyLink: () -> Unit,
+    onOpenInObsidian: () -> Unit,
+    onHistory: () -> Unit,
     onRename: (String) -> Unit,
     onSelectAll: () -> Unit,
     onFit: () -> Unit,
@@ -614,6 +823,14 @@ private fun EditorMenu(
                 Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
             }
             MenuItem(stringResource(R.string.menu_paste)) { onPaste(); onDismiss() }
+            MenuItem(stringResource(R.string.menu_insert_image)) { onInsertImage(); onDismiss() }
+            MenuItem(stringResource(R.string.menu_take_photo)) { onTakePhoto(); onDismiss() }
+            if (isVault) {
+                MenuItem(stringResource(R.string.menu_copy_embed)) { onCopyLink(); onDismiss() }
+                MenuItem(stringResource(R.string.menu_open_obsidian)) { onOpenInObsidian(); onDismiss() }
+            }
+            MenuItem(stringResource(R.string.menu_history)) { onHistory(); onDismiss() }
+            if (hasLocked) MenuItem(stringResource(R.string.menu_unlock_all)) { onUnlockAll(); onDismiss() }
             MenuItem(stringResource(R.string.menu_rename)) { renaming = true }
             MenuItem(stringResource(R.string.menu_export_png)) { onExportPng(); onDismiss() }
             MenuItem(stringResource(R.string.menu_export_svg)) { onExportSvg(); onDismiss() }

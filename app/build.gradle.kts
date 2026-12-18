@@ -18,8 +18,10 @@ android {
         applicationId = "dev.martinvergara.pizarra"
         minSdk = 29 // el render de baja latencia (front buffer) necesita Android 10
         targetSdk = 36
-        val (major, minor, patch) = appVersion.split(".").map { it.toInt() }
-        versionCode = major * 10_000 + minor * 100 + patch
+        // 1.2.3 → 1020399; 1.2.3-rc.4 → 1020304, so release candidates come before their release
+        val (major, minor, patch) = appVersion.substringBefore('-').split(".").map { it.toInt() }
+        val rc = Regex("""-rc\.(\d+)$""").find(appVersion)?.groupValues?.get(1)?.toInt()
+        versionCode = (major * 10_000 + minor * 100 + patch) * 100 + (rc ?: 99)
         versionName = appVersion + versionSuffix
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

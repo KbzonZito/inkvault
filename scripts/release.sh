@@ -3,11 +3,12 @@
 # etiqueta y sube. GitHub Actions compila el APK firmado y crea la release.
 #
 #   scripts/release.sh 0.1.0
+#   scripts/release.sh 1.0.0-rc.1   (versión candidata: se publica como pre-release)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 VERSION="${1:?Uso: scripts/release.sh MAJOR.MINOR.PATCH}"
-[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Versión inválida: $VERSION" >&2; exit 1; }
+[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]] || { echo "Versión inválida: $VERSION" >&2; exit 1; }
 [ "$(git branch --show-current)" = main ] || { echo "Hay que estar en main" >&2; exit 1; }
 [ -z "$(git status --porcelain)" ] || { echo "Hay cambios sin commitear" >&2; exit 1; }
 git rev-parse "v$VERSION" >/dev/null 2>&1 && { echo "La versión v$VERSION ya existe" >&2; exit 1; }

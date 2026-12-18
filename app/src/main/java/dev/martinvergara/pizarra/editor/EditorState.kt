@@ -83,6 +83,9 @@ class EditorState(initial: Scene, val metrics: TextMetrics) {
     var eraserLasso by mutableStateOf(false)
     var snapToGrid = false
 
+    /** Opened from a newer format than Inkvault knows: look only, until the user chooses to edit. */
+    var readOnly by mutableStateOf(false)
+
     /** Bumped whenever the drawing changes and needs saving. */
     var revision by mutableIntStateOf(0)
         private set
@@ -214,6 +217,114 @@ class EditorState(initial: Scene, val metrics: TextMetrics) {
         setElements(next.first)
         canUndo = true
         canRedo = redoStack.isNotEmpty()
+    }
+
+    /** Undo and redo steps, to keep them when a drawing is closed and opened again in the same session. */
+    class History(
+        val undo: List<Pair<List<Element>, Set<String>>>,
+        val redo: List<Pair<List<Element>, Set<String>>>,
+        val scene: List<Element>,
+    )
+
+    fun history() = History(undoStack.toList(), redoStack.toList(), scene.elements)
+
+    /** Restores [h] if it was taken from exactly this drawing as it is now. */
+    fun restoreHistory(h: History): Boolean {
+        if (h.scene.size != scene.elements.size || h.scene.zip(scene.elements).any { (a, b) -> a.id != b.id || a.version != b.version || a.isDeleted != b.isDeleted }) return false
+        undoStack.clear(); undoStack.addAll(h.undo)
+        redoStack.clear(); redoStack.addAll(h.redo)
+        canUndo = undoStack.isNotEmpty(); canRedo = redoStack.isNotEmpty()
+        return true
+    }
+
+    /** Replaces the elements as one undoable step (restoring a version, recovering unsaved work). */
+    fun replaceUndoably(elements: List<Element>) {
+        commit(elements, emptySet())
+    }
+
+    // ---- groups, locks, flips and links ----
+
+    /** Units of the selection: whole groups count as one. */
+    val selectionIsGroup: Boolean
+        get() {
+            val sel = selectedElements.filter { it.containerId == null }
+            val g = sel.firstOrNull()?.groupIds?.lastOrNull() ?: return false
+            return sel.size > 1 && sel.all { it.groupIds.lastOrNull() == g }
+        }
+
+    fun group() {
+        val ids = expandWithBound(selection)
+        if (ids.size < 2) return
+        val gid = Element.newId()
+        commit(scene.elements.map { if (it.id in ids) it.copy(groupIds = it.groupIds + gid).bumped() else it })
+    }
+
+    fun ungroup() {
+        val ids = expandWithBound(selection)
+        val groups = scene.elements.filter { it.id in ids }.mapNotNull { it.groupIds.lastOrNull() }.toSet()
+        if (groups.isEmpty()) return
+        commit(scene.elements.map { e ->
+            val last = e.groupIds.lastOrNull()
+            if (e.id in ids && last != null && last in groups) e.copy(groupIds = e.groupIds.dropLast(1)).bumped() else e
+        })
+    }
+
+    val selectionLocked: Boolean get() = selectedElements.isNotEmpty() && selectedElements.all { it.locked }
+
+    fun toggleLock() {
+        val lock = !selectionLocked
+        val ids = expandWithBound(selection)
+        commit(scene.elements.map { if (it.id in ids) it.copy(locked = lock).bumped() else it })
+    }
+
+    val hasLocked: Boolean get() = scene.elements.any { it.locked && !it.isDeleted }
+
+    fun unlockAll() {
+        val locked = scene.elements.filter { it.locked && !it.isDeleted }.map { it.id }.toSet()
+        if (locked.isEmpty()) return
+        commit(scene.elements.map { if (it.id in locked) it.copy(locked = false).bumped() else it }, locked)
+    }
+
+    /** Mirrors the selection across its middle, horizontally or vertically. Text stays readable. */
+    fun flip(horizontal: Boolean) {
+        val ids = expandWithBound(selection)
+        val sel = scene.elements.filter { it.id in ids && !it.isDeleted && !it.locked }
+        if (sel.isEmpty()) return
+        val b = sel.map { rotatedBounds(it) }.reduce { a, c -> a.union(c) }
+        val c = b.center
+        fun mx(x: Double) = if (horizontal) 2 * c.x - x else x
+        fun my(y: Double) = if (horizontal) y else 2 * c.y - y
+        val flipped = sel.associate { e ->
+            val center = e.center()
+            val nc = Vec(mx(center.x), my(center.y))
+            val out = if (e.isLinear || e.type == ElementType.FREEDRAW) {
+                val abs = e.points.map { rotate(Vec(e.x + it.x, e.y + it.y), center, e.angle) }.map { Vec(mx(it.x), my(it.y)) }
+                withAbsolutePoints(e.copy(angle = 0.0, startBinding = null, endBinding = null), abs)
+            } else {
+                var moved = e.copy(x = nc.x - e.width / 2, y = nc.y - e.height / 2, angle = if (e.angle == 0.0) 0.0 else (2 * Math.PI - e.angle) % (2 * Math.PI))
+                if (e.type == ElementType.IMAGE) {
+                    val scale = (e.raw["scale"] as? kotlinx.serialization.json.JsonArray)?.map { (it as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull() ?: 1.0 } ?: listOf(1.0, 1.0)
+                    val ns = if (horizontal) listOf(-scale[0], scale.getOrElse(1) { 1.0 }) else listOf(scale[0], -scale.getOrElse(1) { 1.0 })
+                    moved = moved.copy(raw = kotlinx.serialization.json.JsonObject(e.raw + ("scale" to kotlinx.serialization.json.JsonArray(ns.map { kotlinx.serialization.json.JsonPrimitive(it) }))))
+                }
+                moved
+            }
+            e.id to out.bumped()
+        }
+        // Arrows that point at flipped shapes follow them; flipped arrows keep only bindings to flipped shapes
+        var elements = scene.elements.map { flipped[it.id] ?: it }
+        elements = updateBoundArrows(elements, flipped.keys)
+        commit(relayoutTexts(elements, flipped.keys))
+    }
+
+    val selectionLink: String? get() = selectedElements.singleOrNull { it.containerId == null }?.link
+        ?: selectedElements.filter { it.containerId == null }.map { it.link }.distinct().singleOrNull()
+
+    fun setLink(link: String?) {
+        val value = link?.trim()?.takeIf { it.isNotEmpty() }
+        val ids = selectedElements.filter { it.containerId == null }.map { it.id }.toSet()
+        if (ids.isEmpty()) return
+        commit(scene.elements.map { if (it.id in ids) it.copy(link = value).bumped() else it })
     }
 
     /** Replaces the whole scene (reload from disk); clears history. */

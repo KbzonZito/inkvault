@@ -1,3 +1,7 @@
+/*
+ * Port of lz-string (https://github.com/pieroxy/lz-string)
+ * Copyright (c) 2013 pieroxy. MIT License; see the licenses screen in the app.
+ */
 package dev.martinvergara.pizarra.excalidraw
 
 /**

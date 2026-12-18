@@ -30,6 +30,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -70,7 +71,11 @@ fun PropertiesPanel(
     redraw: () -> Unit,
     presets: List<PenPreset> = emptyList(),
     onPresetsChange: (List<PenPreset>) -> Unit = {},
+    recentColors: List<String> = emptyList(),
+    onCustomColor: (String) -> Unit = {},
 ) {
+    var picking by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+
     val selected = state.selectedElements
     val types = if (selected.isNotEmpty()) selected.map { it.type }.toSet() else when (state.tool) {
         Tool.Pen -> setOf(ElementType.FREEDRAW)
@@ -163,10 +168,19 @@ fun PropertiesPanel(
             Section(R.string.props_stroke) {
                 val palette = if (highlighter) Style.highlighterColors else Style.strokeColors
                 palette.forEach { c -> Swatch(c, style.strokeColor.equals(c, true)) { update { s -> s.copy(strokeColor = c) } } }
+                // Colors picked freely before, and the current one if it's not in the palette
+                (listOf(style.strokeColor) + recentColors).distinctBy { it.lowercase() }
+                    .filter { c -> c != "transparent" && palette.none { it.equals(c, true) } }.take(6)
+                    .forEach { c -> Swatch(c, style.strokeColor.equals(c, true)) { update { s -> s.copy(strokeColor = c) } } }
+                CustomSwatch { picking = "stroke" }
             }
             if (hasShape || hasFreedraw && selected.isNotEmpty()) {
                 Section(R.string.props_background) {
                     Style.backgroundColors.forEach { c -> Swatch(c, style.backgroundColor.equals(c, true)) { update { s -> s.copy(backgroundColor = c) } } }
+                    (listOf(style.backgroundColor) + recentColors).distinctBy { it.lowercase() }
+                        .filter { c -> c != "transparent" && Style.backgroundColors.none { it.equals(c, true) } }.take(6)
+                        .forEach { c -> Swatch(c, style.backgroundColor.equals(c, true)) { update { s -> s.copy(backgroundColor = c) } } }
+                    CustomSwatch { picking = "background" }
                 }
             }
             if (hasShape && style.backgroundColor != "transparent") {
@@ -237,6 +251,17 @@ fun PropertiesPanel(
                     steps = 8,
                 )
             }
+        }
+    }
+    picking?.let { target ->
+        val style = state.activeStyle
+        dev.martinvergara.pizarra.ui.components.ColorPickerDialog(
+            initial = if (target == "stroke") style.strokeColor else style.backgroundColor,
+            onDismiss = { picking = null },
+        ) { c ->
+            onCustomColor(c)
+            state.updateStyle { s -> if (target == "stroke") s.copy(strokeColor = c) else s.copy(backgroundColor = c) }
+            redraw()
         }
     }
 }
@@ -311,6 +336,14 @@ private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
     ) {
         Text(label, style = MaterialTheme.typography.labelLarge, color = fg, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
     }
+}
+
+@Composable
+private fun CustomSwatch(onClick: () -> Unit) {
+    val label = stringResource(R.string.color_custom)
+    dev.martinvergara.pizarra.ui.components.RainbowSwatch(
+        Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label },
+    )
 }
 
 @Composable

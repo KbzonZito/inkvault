@@ -50,6 +50,21 @@ class DrawingDocument(
 
     fun withCompression(compress: Boolean) = DrawingDocument(scene, head, hasTextSection, middle, tail, compress, embeddedFiles)
 
+    /** Lists an image file in `## Embedded Files`, the way the plugin links images kept in the vault. */
+    fun withEmbeddedFile(id: String, link: String): DrawingDocument {
+        if (embeddedFiles[id] == link) return this
+        val line = "$id: [[$link]]\n"
+        val heading = Regex("""(?m)^#{1,2} Embedded [Ff]iles[ \t]*\n""").find(middle)
+        val newMiddle = if (heading != null) {
+            middle.substring(0, heading.range.last + 1) + line + middle.substring(heading.range.last + 1)
+        } else {
+            val insert = "## Embedded Files\n$line\n"
+            val at = middle.indexOf("%%")
+            if (at >= 0) middle.substring(0, at) + insert + middle.substring(at) else insert + middle
+        }
+        return DrawingDocument(scene, head, hasTextSection, newMiddle, tail, compressed, embeddedFiles + (id to link))
+    }
+
     fun serialize(): String = buildString {
         append(head)
         if (hasTextSection) {

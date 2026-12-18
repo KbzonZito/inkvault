@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+- Para empezar rápido: botón en Ajustes rápidos, widget con tus últimos dibujos, accesos directos (dibujo nuevo, último y fijados) y la nota desde la pantalla de bloqueo en los equipos que la tienen.
+- Comparte imágenes o texto desde cualquier app con Inkvault para dibujar encima. Inserta una imagen o toma una foto desde el menú; las imágenes se guardan en la bóveda como lo hace el plugin (`Pasted Image …`, en Embedded Files).
+- Obsidian: copia el enlace de un dibujo (`![[…]]`) para una nota, ábrelo en Obsidian y enlaza cualquier elemento a una nota de la bóveda (con búsqueda) o a una web; una insignia en el elemento lo abre. Un dibujo nuevo toma el nombre de su primer texto.
+- Cualquier color con el selector, y tus colores personalizados quedan a mano. Agrupa y desagrupa, bloquea y desbloquea (y desbloquea todo desde el menú), voltea en horizontal o vertical. Curva de presión del lápiz (suave, normal, firme) en Ajustes.
+- Tu trabajo, más seguro: los cambios sin guardar se recuperan tras un cierre inesperado o forzado (también dibujos nuevos nunca guardados), un historial de versiones local guarda copias de cada dibujo para restaurarlas, deshacer sobrevive a cerrar y volver a abrir un dibujo, y los archivos de versiones más nuevas del plugin se abren primero solo para ver.
+- Si Inkvault pierde el acceso a la carpeta de la bóveda, la galería ofrece reconectarla. Si se cierra por un error, al abrirla ofrece avisar en GitHub con los detalles listos para pegar (sin dibujos ni nombres de archivos).
+- Nuevo en Ajustes: ayuda de gestos y atajos, licencias de código abierto, exportar e importar ajustes, copiar datos del equipo. Atajos de teclado en tablets con teclado (deshacer, copiar, pegar, duplicar, agrupar, herramientas).
+
 ## [0.4.0] - 2026-12-18
 
 - Tus dibujos de Obsidian en `.md` ya aparecen: la app revisa toda la bóveda y reconoce los archivos del plugin de Excalidraw aunque no terminen en `.excalidraw.md`. Los dibujos nuevos usan la carpeta, el nombre y la extensión que configuraste en el plugin.

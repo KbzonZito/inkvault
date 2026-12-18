@@ -66,6 +66,8 @@ jobs:
           fi
           ./gradlew assembleRelease --no-daemon
           mv app/build/outputs/apk/release/app-release.apk "inkvault-${{ steps.version.outputs.version }}.apk"
+          # R8 mapping, to read obfuscated crash reports
+          cp app/build/outputs/mapping/release/mapping.txt "inkvault-${{ steps.version.outputs.version }}-mapping.txt"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -83,6 +85,11 @@ jobs:
             awk -v v="$VERSION" '/^## / { p = index($0, "[" v "]") > 0; next } p' "$1"
           }
           # Inglés primero (idioma por defecto) y después español
-          { section CHANGELOG.en.md; printf '\n---\n\n**Español**\n'; section CHANGELOG.md; } > notes.md
-          gh release create "$GITHUB_REF_NAME" "inkvault-$VERSION.apk" \
-            --title "Inkvault $VERSION" --notes-file notes.md --latest
+          {
+            section CHANGELOG.en.md; printf '\n---\n\n**Español**\n'; section CHANGELOG.md
+            printf '\n---\n\nInkvault is free and open source. If it helps you, you can [support it on Ko-fi](https://ko-fi.com/kbzonzito) ☕\n'
+          } > notes.md
+          # Release candidates (v1.0.0-rc.1) are pre-releases: Obtainium skips them unless you opt in
+          if [[ "$VERSION" == *-* ]]; then FLAG=--prerelease; else FLAG=--latest; fi
+          gh release create "$GITHUB_REF_NAME" "inkvault-$VERSION.apk" "inkvault-$VERSION-mapping.txt" \
+            --title "Inkvault $VERSION" --notes-file notes.md $FLAG

@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+- Quick to start: a Quick Settings tile, a home screen widget with your latest drawings, app shortcuts (new drawing, last and pinned drawings), and the lock screen note shortcut on devices that have one.
+- Share images or text from any app with Inkvault to draw on them. Insert an image or take a photo from the menu; images are saved in the vault like the plugin does (`Pasted Image …`, under Embedded Files).
+- Obsidian: copy a drawing's embed link (`![[…]]`) for a note, open it in Obsidian, and link any element to a vault note (with search) or a web page; a badge on the element opens it. A new drawing takes its name from its first text.
+- Any color with the color picker, and your custom colors stay at hand. Group and ungroup, lock and unlock (and unlock everything from the menu), flip horizontally or vertically. Pen pressure curve (soft, normal, firm) in Settings.
+- Your work is safer: unsaved changes are recovered after a crash or a forced close (including new drawings never saved), a local version history keeps copies of each drawing to restore them, undo survives closing and reopening a drawing, and files from newer plugin versions open read-only first.
+- If Inkvault loses access to the vault folder, the gallery offers to reconnect it. If it crashes, the next launch offers to report it on GitHub with the details ready to paste (no drawings or file names in them).
+- New in Settings: Gestures & shortcuts help, open source licenses, export and import settings, copy device info. Keyboard shortcuts on tablets with a keyboard (undo, copy, paste, duplicate, group, tools).
+
 ## [0.4.0] - 2026-12-18
 
 - Your Obsidian drawings saved as `.md` now show up: the app scans the whole vault and recognizes Excalidraw plugin files even when they don't end in `.excalidraw.md`. New drawings use the folder, name and extension set in the plugin.

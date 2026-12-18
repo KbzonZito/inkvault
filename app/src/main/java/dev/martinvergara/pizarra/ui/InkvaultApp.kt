@@ -25,26 +25,54 @@ import dev.martinvergara.pizarra.ui.editor.EditorScreen
 import dev.martinvergara.pizarra.ui.gallery.GalleryScreen
 import dev.martinvergara.pizarra.ui.settings.SettingsScreen
 import kotlinx.serialization.Serializable
+import dev.martinvergara.pizarra.launch.LaunchRequest
 
 @Serializable
 data object GalleryRoute : NavKey
 
 @Serializable
-data class EditorRoute(val path: String? = null) : NavKey
+data class EditorRoute(val path: String? = null, val shared: Boolean = false) : NavKey
 
 @Serializable
 data object SettingsRoute : NavKey
 
+@Serializable
+data object HelpRoute : NavKey
+
+@Serializable
+data object LicensesRoute : NavKey
+
 private const val DURATION = 380
 
 @Composable
-fun InkvaultApp(openUri: String?, onUriConsumed: () -> Unit, onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit) {
-    val backStack = rememberNavBackStack(GalleryRoute)
-    // A drawing opened from another app (file manager, Obsidian's "open in")
-    androidx.compose.runtime.LaunchedEffect(openUri) {
-        if (openUri != null) { backStack.add(EditorRoute(openUri)); onUriConsumed() }
+fun InkvaultApp(
+    request: LaunchRequest?,
+    onRequestConsumed: () -> Unit,
+    quickNote: Boolean,
+    onFinish: () -> Unit,
+    onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit,
+) {
+    // A quick note shows only the editor: no gallery behind it, not even over the lock screen
+    val backStack = if (quickNote) rememberNavBackStack(EditorRoute()) else rememberNavBackStack(GalleryRoute)
+    // A drawing opened from another app, a shortcut, the tile, the widget or a share
+    androidx.compose.runtime.LaunchedEffect(request) {
+        val route = when (request) {
+            is LaunchRequest.Open -> EditorRoute(request.uri)
+            LaunchRequest.New -> EditorRoute()
+            LaunchRequest.Shared -> EditorRoute(shared = true)
+            null -> null
+        }
+        if (route != null) {
+            if (quickNote) { if (route.path != null || route.shared) backStack.add(route) }
+            else {
+                // Back from it returns to the gallery
+                while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+                backStack.add(route)
+            }
+            onRequestConsumed()
+        }
     }
-    val goBack: () -> Unit = remember(backStack) { { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) } }
+    val goBack: () -> Unit = remember(backStack) { { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) else onFinish() } }
 
     SharedTransitionLayout {
     CompositionLocalProvider(LocalSharedTransitionScope provides this) {
@@ -65,15 +93,18 @@ fun InkvaultApp(openUri: String?, onUriConsumed: () -> Unit, onUpdateSettings: (
                     onOpen = { backStack.add(EditorRoute(it.uri)) },
                     onNewDrawing = { backStack.add(EditorRoute()) },
                     onOpenSettings = { backStack.add(SettingsRoute) },
+                    onOpenHelp = { backStack.add(HelpRoute) },
                     onUpdateSettings = onUpdateSettings,
                 )
             }
             entry<EditorRoute> { route ->
-                EditorScreen(path = route.path, onBack = goBack, onUpdateSettings = onUpdateSettings)
+                EditorScreen(path = route.path, shared = route.shared, onBack = goBack, onUpdateSettings = onUpdateSettings)
             }
             entry<SettingsRoute> {
-                SettingsScreen(onBack = goBack, onUpdate = onUpdateSettings)
+                SettingsScreen(onBack = goBack, onUpdate = onUpdateSettings, onOpenHelp = { backStack.add(HelpRoute) }, onOpenLicenses = { backStack.add(LicensesRoute) })
             }
+            entry<HelpRoute> { dev.martinvergara.pizarra.ui.about.HelpScreen(onBack = goBack) }
+            entry<LicensesRoute> { dev.martinvergara.pizarra.ui.about.LicensesScreen(onBack = goBack) }
         },
     )
     }

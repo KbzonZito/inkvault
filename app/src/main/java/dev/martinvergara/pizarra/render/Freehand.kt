@@ -1,3 +1,7 @@
+/*
+ * Port of perfect-freehand (https://github.com/steveruizok/perfect-freehand)
+ * Copyright (c) 2021 Stephen Ruiz Ltd. MIT License; see the licenses screen in the app.
+ */
 package dev.martinvergara.pizarra.render
 
 import kotlin.math.PI

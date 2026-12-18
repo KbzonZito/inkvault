@@ -67,12 +67,32 @@ import dev.martinvergara.pizarra.settings.LocalAppSettings
 import dev.martinvergara.pizarra.settings.ThemeMode
 import dev.martinvergara.pizarra.ui.components.rememberTick
 import dev.martinvergara.pizarra.ui.theme.supportsDynamicColor
+import kotlinx.coroutines.launch
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onUpdate: ((AppSettings) -> AppSettings) -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onUpdate: ((AppSettings) -> AppSettings) -> Unit, onOpenHelp: () -> Unit = {}, onOpenLicenses: () -> Unit = {}) {
     val settings = LocalAppSettings.current
     val tick = rememberTick()
     val update: ((AppSettings) -> AppSettings) -> Unit = { tick(); onUpdate(it) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val repository = androidx.compose.runtime.remember { dev.martinvergara.pizarra.settings.SettingsRepository(context.applicationContext) }
+    val toast: (Int) -> Unit = { android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_SHORT).show() }
+    val exportSettings = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) scope.launch {
+            val ok = try {
+                val json = repository.exportJson()
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(json.toByteArray()) } } != null
+            } catch (_: Exception) { false }
+            toast(if (ok) R.string.settings_exported else R.string.settings_import_failed)
+        }
+    }
+    val importSettings = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            val text = try { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { context.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() } } } catch (_: Exception) { null }
+            toast(if (text != null && repository.importJson(text)) R.string.settings_imported else R.string.settings_import_failed)
+        }
+    }
 
     Column(Modifier.fillMaxSize()) {
         // Content sits at the bottom when it fits, so the controls stay near the thumb
@@ -209,6 +229,21 @@ fun SettingsScreen(onBack: () -> Unit, onUpdate: ((AppSettings) -> AppSettings) 
                     label = { stringResource(if (it == PenButton.Eraser) R.string.tool_eraser else R.string.pen_button_select) },
                     onSelect = { b -> update { s -> s.copy(penButton = b) } },
                 )
+                Label(stringResource(R.string.settings_pressure))
+                Choice(
+                    options = dev.martinvergara.pizarra.settings.PressureCurve.entries,
+                    selected = settings.pressureCurve,
+                    label = {
+                        stringResource(
+                            when (it) {
+                                dev.martinvergara.pizarra.settings.PressureCurve.Soft -> R.string.pressure_soft
+                                dev.martinvergara.pizarra.settings.PressureCurve.Normal -> R.string.pressure_normal
+                                dev.martinvergara.pizarra.settings.PressureCurve.Firm -> R.string.pressure_firm
+                            },
+                        )
+                    },
+                    onSelect = { c -> update { s -> s.copy(pressureCurve = c) } },
+                )
                 SwitchRow(
                     title = stringResource(R.string.settings_pen_double_undo),
                     summary = stringResource(R.string.settings_pen_double_undo_summary),
@@ -259,6 +294,14 @@ fun SettingsScreen(onBack: () -> Unit, onUpdate: ((AppSettings) -> AppSettings) 
                 )
             }
 
+            Section(stringResource(R.string.settings_data)) {
+                Text(stringResource(R.string.settings_data_summary), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.material3.FilledTonalButton(onClick = { exportSettings.launch("Inkvault settings.json") }) { Text(stringResource(R.string.settings_export)) }
+                    androidx.compose.material3.TextButton(onClick = { importSettings.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }) { Text(stringResource(R.string.settings_import)) }
+                }
+            }
+
             Section(stringResource(R.string.settings_about)) {
                 Text(stringResource(R.string.settings_version, BuildConfig.VERSION_NAME))
                 Text(
@@ -266,6 +309,7 @@ fun SettingsScreen(onBack: () -> Unit, onUpdate: ((AppSettings) -> AppSettings) 
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                Text(stringResource(R.string.settings_privacy), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     androidx.compose.material3.FilledTonalButton(onClick = { uriHandler.openUri("https://ko-fi.com/kbzonzito") }) {
@@ -275,6 +319,17 @@ fun SettingsScreen(onBack: () -> Unit, onUpdate: ((AppSettings) -> AppSettings) 
                         Text("GitHub")
                     }
                 }
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.material3.TextButton(onClick = onOpenHelp) { Text(stringResource(R.string.help_title)) }
+                    androidx.compose.material3.TextButton(onClick = onOpenLicenses) { Text(stringResource(R.string.licenses_title)) }
+                    androidx.compose.material3.TextButton(onClick = { uriHandler.openUri(dev.martinvergara.pizarra.CrashLog.ISSUES_URL) }) { Text(stringResource(R.string.settings_report)) }
+                    androidx.compose.material3.TextButton(onClick = {
+                        val cm = context.getSystemService(android.content.ClipboardManager::class.java)
+                        cm.setPrimaryClip(android.content.ClipData.newPlainText("Inkvault", dev.martinvergara.pizarra.CrashLog.diagnostics(context)))
+                        if (android.os.Build.VERSION.SDK_INT < 33) toast(R.string.info_copied)
+                    }) { Text(stringResource(R.string.settings_diagnostics)) }
+                }
+                Text(stringResource(R.string.settings_not_affiliated), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Spacer(Modifier.height(4.dp))
         }

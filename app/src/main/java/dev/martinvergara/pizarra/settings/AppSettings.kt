@@ -38,6 +38,9 @@ enum class PenButton { Eraser, Select }
 /** Canvas colors: follow the app theme (dark inverts like Excalidraw does), or always light/dark. */
 enum class CanvasTheme { FollowApp, Light, Dark }
 
+/** How pen pressure maps to stroke width: soft gets thick with little force, firm needs more. */
+enum class PressureCurve(val gamma: Float) { Soft(0.6f), Normal(1f), Firm(1.6f) }
+
 /** Gallery order. */
 enum class GallerySort { Recent, Opened, Name, Oldest }
 
@@ -88,6 +91,15 @@ data class AppSettings(
     val penDoubleUndo: Boolean = true,
     /** Drawings opened most recently first, by uri (at most 30). */
     val recent: List<String> = emptyList(),
+    /** Colors picked with the free color picker, newest first (at most 8). */
+    val recentColors: List<String> = emptyList(),
+    val pressureCurve: PressureCurve = PressureCurve.Normal,
+    /** When the app was first opened (ms), for the one-time support card. */
+    val firstUse: Long = 0L,
+    /** Drawings created in the app, for the one-time support card. */
+    val drawingsCreated: Int = 0,
+    /** The support card was shown and answered; it never comes back. */
+    val supportCardDone: Boolean = false,
 )
 
 val LocalAppSettings = staticCompositionLocalOf { AppSettings() }
@@ -120,6 +132,11 @@ class SettingsRepository(private val context: Context) {
         val toolMemory = stringPreferencesKey("tool_memory")
         val penDoubleUndo = booleanPreferencesKey("pen_double_undo")
         val recent = stringPreferencesKey("recent")
+        val recentColors = stringPreferencesKey("recent_colors")
+        val pressureCurve = stringPreferencesKey("pressure_curve")
+        val firstUse = androidx.datastore.preferences.core.longPreferencesKey("first_use")
+        val drawingsCreated = androidx.datastore.preferences.core.intPreferencesKey("drawings_created")
+        val supportCardDone = booleanPreferencesKey("support_card_done")
     }
 
     /** Tools and their options as last used (JSON), kept apart from [AppSettings] so changing them does not redraw the app. */
@@ -155,6 +172,11 @@ class SettingsRepository(private val context: Context) {
             pinned = p[Keys.pinned] ?: d.pinned,
             penDoubleUndo = p[Keys.penDoubleUndo] ?: d.penDoubleUndo,
             recent = p[Keys.recent]?.split('\n')?.filter { it.isNotBlank() } ?: d.recent,
+            recentColors = p[Keys.recentColors]?.split(';')?.filter { it.isNotBlank() } ?: d.recentColors,
+            pressureCurve = p[Keys.pressureCurve].toEnum(d.pressureCurve),
+            firstUse = p[Keys.firstUse] ?: d.firstUse,
+            drawingsCreated = p[Keys.drawingsCreated] ?: d.drawingsCreated,
+            supportCardDone = p[Keys.supportCardDone] ?: d.supportCardDone,
         )
     }
 
@@ -182,6 +204,51 @@ class SettingsRepository(private val context: Context) {
         p[Keys.pinned] = s.pinned
         p[Keys.penDoubleUndo] = s.penDoubleUndo
         p[Keys.recent] = s.recent.joinToString("\n")
+        p[Keys.recentColors] = s.recentColors.joinToString(";")
+        p[Keys.pressureCurve] = s.pressureCurve.name
+        p[Keys.firstUse] = s.firstUse
+        p[Keys.drawingsCreated] = s.drawingsCreated
+        p[Keys.supportCardDone] = s.supportCardDone
+    }
+
+    /** Settings worth carrying to another device, as JSON (no vault, recents or pins: those are per device). */
+    suspend fun exportJson(): String {
+        val p = context.dataStore.data.first()
+        val skip = setOf(Keys.vaultUri.name, Keys.vaultName.name, Keys.recent.name, Keys.pinned.name, Keys.firstUse.name, Keys.drawingsCreated.name, Keys.supportCardDone.name, Keys.onboarded.name)
+        val map = p.asMap().filterKeys { it.name !in skip }.mapNotNull { (k, v) ->
+            val value = when (v) {
+                is Boolean -> kotlinx.serialization.json.JsonPrimitive(v)
+                is Number -> kotlinx.serialization.json.JsonPrimitive(v)
+                is String -> kotlinx.serialization.json.JsonPrimitive(v)
+                else -> return@mapNotNull null
+            }
+            k.name to value
+        }.toMap()
+        return kotlinx.serialization.json.Json { prettyPrint = true }.encodeToString(
+            kotlinx.serialization.json.JsonObject.serializer(),
+            kotlinx.serialization.json.JsonObject(mapOf("inkvault" to kotlinx.serialization.json.JsonPrimitive(1), "settings" to kotlinx.serialization.json.JsonObject(map))),
+        )
+    }
+
+    /** Applies settings exported by [exportJson]. Unknown keys are ignored. Returns false if the file isn't one. */
+    suspend fun importJson(text: String): Boolean {
+        val root = try { kotlinx.serialization.json.Json.parseToJsonElement(text) as? kotlinx.serialization.json.JsonObject } catch (_: Exception) { null } ?: return false
+        val values = root["settings"] as? kotlinx.serialization.json.JsonObject ?: return false
+        val current = context.dataStore.data.first().asMap().keys.associateBy { it.name }
+        context.dataStore.edit { p ->
+            for ((name, v) in values) {
+                val prim = v as? kotlinx.serialization.json.JsonPrimitive ?: continue
+                val known = current[name]
+                @Suppress("UNCHECKED_CAST")
+                when {
+                    prim.isString -> p[stringPreferencesKey(name)] = prim.content
+                    prim.content == "true" || prim.content == "false" -> p[booleanPreferencesKey(name)] = prim.content.toBoolean()
+                    known != null && p[known] is Long -> p[known as Preferences.Key<Long>] = prim.content.toLongOrNull() ?: continue
+                    else -> prim.content.toIntOrNull()?.let { p[androidx.datastore.preferences.core.intPreferencesKey(name)] = it }
+                }
+            }
+        }
+        return true
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map(::read)

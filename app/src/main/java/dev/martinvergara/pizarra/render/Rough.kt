@@ -1,3 +1,7 @@
+/*
+ * Port of rough.js (https://github.com/rough-stuff/rough)
+ * Copyright (c) 2019 Preet Shihn. MIT License; see the licenses screen in the app.
+ */
 package dev.martinvergara.pizarra.render
 
 import kotlin.math.PI

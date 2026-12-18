@@ -96,6 +96,7 @@ class CanvasView(context: Context, private val state: EditorState, private val r
     }
 
     override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
+        if (state.editingText == null && shortcut(keyCode, event)) { layer.invalidate(); return true }
         val ch = event.unicodeChar
         if (state.editingText == null && ch != 0 && !Character.isISOControl(ch) && !event.isCtrlPressed && !event.isAltPressed) {
             val target = state.selectedElements.singleOrNull()?.takeIf { it.type in ElementType.shapes || it.isLinear }
@@ -110,6 +111,58 @@ class CanvasView(context: Context, private val state: EditorState, private val r
     }
 
     fun redraw() = layer.invalidate()
+
+    /** Keyboard shortcuts, the same as Excalidraw's, for a tablet with a keyboard. */
+    private fun shortcut(keyCode: Int, e: android.view.KeyEvent): Boolean {
+        if (e.isCtrlPressed || e.isMetaPressed) {
+            when (keyCode) {
+                android.view.KeyEvent.KEYCODE_Z -> { if (e.isShiftPressed) state.redo() else state.undo(); return true }
+                android.view.KeyEvent.KEYCODE_Y -> { state.redo(); return true }
+                android.view.KeyEvent.KEYCODE_A -> { state.tool = Tool.Select; state.selectAll(); return true }
+                android.view.KeyEvent.KEYCODE_D -> { state.duplicateSelection(); return true }
+                android.view.KeyEvent.KEYCODE_G -> { if (e.isShiftPressed) state.ungroup() else state.group(); return true }
+                android.view.KeyEvent.KEYCODE_C, android.view.KeyEvent.KEYCODE_X -> {
+                    val json = state.selectionAsClipboard() ?: return true
+                    context.getSystemService(android.content.ClipboardManager::class.java)
+                        .setPrimaryClip(android.content.ClipData.newPlainText("Excalidraw", json))
+                    if (keyCode == android.view.KeyEvent.KEYCODE_X) state.deleteSelection()
+                    return true
+                }
+                android.view.KeyEvent.KEYCODE_V -> {
+                    val cm = context.getSystemService(android.content.ClipboardManager::class.java)
+                    val text = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString() ?: return true
+                    if (state.paste(text, state.toScene(width / 2f, height / 2f))) state.tool = Tool.Select
+                    return true
+                }
+            }
+            return false
+        }
+        when (keyCode) {
+            android.view.KeyEvent.KEYCODE_FORWARD_DEL, android.view.KeyEvent.KEYCODE_DEL -> {
+                if (state.selection.isEmpty()) return false
+                state.deleteSelection(); return true
+            }
+            android.view.KeyEvent.KEYCODE_ESCAPE -> { if (state.selection.isEmpty()) return false; state.selection = emptySet(); return true }
+        }
+        // Tool letters, unless a selected shape is waiting for text
+        if (state.selectedElements.any { it.type in ElementType.shapes || it.isLinear }) return false
+        val tool = when (keyCode) {
+            android.view.KeyEvent.KEYCODE_V -> Tool.Select
+            android.view.KeyEvent.KEYCODE_P -> Tool.Pen
+            android.view.KeyEvent.KEYCODE_R -> Tool.Shapes.also { state.shapeKind = ShapeKind.Rectangle }
+            android.view.KeyEvent.KEYCODE_O -> Tool.Shapes.also { state.shapeKind = ShapeKind.Ellipse }
+            android.view.KeyEvent.KEYCODE_D -> Tool.Shapes.also { state.shapeKind = ShapeKind.Diamond }
+            android.view.KeyEvent.KEYCODE_A -> Tool.Arrow.also { state.linearKind = LinearKind.Arrow }
+            android.view.KeyEvent.KEYCODE_L -> Tool.Arrow.also { state.linearKind = LinearKind.Line }
+            android.view.KeyEvent.KEYCODE_T -> Tool.Text
+            android.view.KeyEvent.KEYCODE_E -> Tool.Eraser
+            else -> return false
+        }
+        state.tool = tool
+        state.selection = emptySet()
+        tick()
+        return true
+    }
 
     // ------------------------------------------------------------------ input routing
 
@@ -179,6 +232,15 @@ class CanvasView(context: Context, private val state: EditorState, private val r
                 if (stylus) markStylus()
                 val palm = !stylus && SystemClock.uptimeMillis() - lastHover < 400
                 if (!palm) requestFocus()
+                // The small link badge on an element opens the note or page it links to
+                if (!palm && state.editingText == null) linkBadgeAt(ev.x, ev.y)?.let { link ->
+                    mode = Mode.Ignore
+                    gesture = null
+                    fingerTap = null
+                    pendingLink = link
+                    return true
+                }
+                pendingLink = null
                 val quick = if (palm || state.editingText != null) null else quickCreateAt(state.toScene(ev.x, ev.y))
                 if (quick != null) {
                     mode = Mode.Tool
@@ -188,6 +250,8 @@ class CanvasView(context: Context, private val state: EditorState, private val r
                     return true
                 }
                 mode = when {
+                    // A drawing from a newer plugin version opens read-only until you choose to edit it
+                    state.readOnly -> if (palm) Mode.Ignore else Mode.Navigate
                     stylus -> Mode.Tool
                     palm -> Mode.Ignore
                     fingersDraw -> Mode.Tool
@@ -233,6 +297,10 @@ class CanvasView(context: Context, private val state: EditorState, private val r
             }
             MotionEvent.ACTION_UP -> {
                 val canceled = (ev.flags and MotionEvent.FLAG_CANCELED) != 0
+                pendingLink?.let { link ->
+                    pendingLink = null
+                    if (!canceled && hypot(ev.x - downX, ev.y - downY) < 24 * density) onOpenLink?.invoke(link)
+                }
                 when (mode) {
                     Mode.Tool -> if (canceled) cancelTool(ev) else finishTool(ev)
                     Mode.Navigate -> {
@@ -260,6 +328,44 @@ class CanvasView(context: Context, private val state: EditorState, private val r
 
     private fun tick() {
         if (haptics) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+    }
+
+    var onOpenLink: ((String) -> Unit)? = null
+
+    /** Pressure response (Ajustes): below 1 a light touch is already thick, above 1 it takes more force. */
+    var pressureGamma = 1f
+
+    private fun curve(p: Float): Float = if (pressureGamma == 1f) p else Math.pow(p.coerceIn(0f, 1f).toDouble(), pressureGamma.toDouble()).toFloat()
+    private var pendingLink: String? = null
+
+    /** Screen position of each linked element's badge: its top-right corner. */
+    private fun linkBadges(): List<Pair<Element, android.graphics.PointF>> {
+        val out = ArrayList<Pair<Element, android.graphics.PointF>>()
+        for (e in state.scene.elements) {
+            if (e.isDeleted || e.link == null) continue
+            val b = rotatedBounds(e)
+            out.add(e to android.graphics.PointF(state.toScreenX(b.maxX) + 4 * density, state.toScreenY(b.minY) - 4 * density))
+        }
+        return out
+    }
+
+    private fun linkBadgeAt(x: Float, y: Float): String? =
+        linkBadges().lastOrNull { (_, p) -> hypot(p.x - x, p.y - y) < 18 * density }?.first?.link
+
+    private fun drawLinkBadges(canvas: Canvas) {
+        for ((_, p) in linkBadges()) {
+            if (p.x < -20 || p.y < -20 || p.x > width + 20 || p.y > height + 20) continue
+            overlayPaint.apply { style = Paint.Style.FILL; color = accentColor; pathEffect = null }
+            canvas.drawCircle(p.x, p.y, 10 * density, overlayPaint)
+            // Two chain links
+            overlayPaint.apply { style = Paint.Style.STROKE; color = 0xFFFFFFFF.toInt(); strokeWidth = 1.6f * density; strokeCap = Paint.Cap.ROUND }
+            val r = 2.6f * density
+            canvas.save()
+            canvas.rotate(-45f, p.x, p.y)
+            canvas.drawRoundRect(p.x - 5.5f * density, p.y - r, p.x + 0.5f * density, p.y + r, r, r, overlayPaint)
+            canvas.drawRoundRect(p.x - 0.5f * density, p.y - r, p.x + 5.5f * density, p.y + r, r, r, overlayPaint)
+            canvas.restore()
+        }
     }
 
     /** Marker for a finger tap on empty canvas. */
@@ -563,7 +669,7 @@ class CanvasView(context: Context, private val state: EditorState, private val r
             val p = Vec(input.x.toDouble(), input.y.toDouble())
             if (pts.isNotEmpty() && dist(pts.last(), p) < minStep && i != inputs.size - 1) continue
             pts.add(p)
-            if (input.hasPressure) { hasPressure = true; pressures.add(input.pressure.coerceIn(0.05f, 1f)) } else pressures.add(0.5f)
+            if (input.hasPressure) { hasPressure = true; pressures.add(curve(input.pressure).coerceIn(0.05f, 1f)) } else pressures.add(0.5f)
         }
         val s = if (state.penKind == PenKind.Highlighter) state.highlighterStyle else state.penStyle
         val origin = pts.first()
@@ -1406,6 +1512,7 @@ class CanvasView(context: Context, private val state: EditorState, private val r
             if (editing != null && editing.text.isNotEmpty()) renderer.drawElement(canvas, editing, 1f, editing.containerId?.let { scene.byId(it) })
             canvas.restore()
 
+            drawLinkBadges(canvas)
             drawSelection(canvas)
             gesture?.draw(canvas)
             drawHover(canvas)

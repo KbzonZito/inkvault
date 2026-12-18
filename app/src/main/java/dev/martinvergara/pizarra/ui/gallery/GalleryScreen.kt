@@ -88,6 +88,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.martinvergara.pizarra.R
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -132,9 +133,12 @@ fun GalleryScreen(
     onOpen: (DrawingRef) -> Unit,
     onNewDrawing: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenHelp: () -> Unit = {},
     onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit,
 ) {
     val vm: GalleryViewModel = viewModel()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
     val settings = LocalAppSettings.current
     val hand = settings.hand
     vm.dark = when (settings.canvasTheme) {
@@ -151,6 +155,22 @@ fun GalleryScreen(
         onDispose { lifecycle.removeObserver(observer) }
     }
     val pickVault = rememberVaultPicker(onUpdateSettings)
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+
+    // Notices: a crash to report, unsaved drawings brought back, lost vault access, the support card
+    var crash by remember { mutableStateOf(dev.martinvergara.pizarra.CrashLog.pending(context)) }
+    var orphans by remember { mutableStateOf<List<dev.martinvergara.pizarra.storage.RecoveryJournal.Entry>>(emptyList()) }
+    val journal = remember { dev.martinvergara.pizarra.storage.RecoveryJournal(context.applicationContext) }
+    LaunchedEffect(vm.drawings) { orphans = journal.orphans() }
+    val vaultLost = settings.vaultUri != null &&
+        context.contentResolver.persistedUriPermissions.none { it.uri.toString() == settings.vaultUri && it.isWritePermission }
+    val now = remember { System.currentTimeMillis() }
+    LaunchedEffect(Unit) { if (settings.firstUse == 0L) onUpdateSettings { it.copy(firstUse = now) } }
+    val showSupport = !settings.supportCardDone && settings.firstUse > 0 &&
+        now - settings.firstUse > 30L * 24 * 60 * 60 * 1000 && settings.drawingsCreated >= 20
+    LaunchedEffect(vm.drawings, settings.recent, settings.pinned) {
+        if (!vm.loading) dev.martinvergara.pizarra.launch.Shortcuts.update(context, settings.recent, settings.pinned, vm.drawings)
+    }
     var query by remember { mutableStateOf("") }
     var searching by remember { mutableStateOf(false) }
     var actionsFor by remember { mutableStateOf<DrawingRef?>(null) }
@@ -210,7 +230,38 @@ fun GalleryScreen(
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        if (!settings.onboarded) Onboarding(Modifier.padding(top = 16.dp)) { onUpdateSettings { it.copy(onboarded = true) } }
+                        if (!settings.onboarded) Onboarding(Modifier.padding(top = 16.dp), onHelp = onOpenHelp) { onUpdateSettings { it.copy(onboarded = true) } }
+                        if (vaultLost) Notice(
+                            stringResource(R.string.notice_vault_lost), stringResource(R.string.notice_reconnect), onAction = pickVault,
+                        )
+                        crash?.let { report ->
+                            Notice(
+                                stringResource(R.string.notice_crash), stringResource(R.string.notice_report),
+                                onAction = {
+                                    val cm = context.getSystemService(android.content.ClipboardManager::class.java)
+                                    cm.setPrimaryClip(android.content.ClipData.newPlainText("Inkvault", report))
+                                    android.widget.Toast.makeText(context, R.string.notice_report_copied, android.widget.Toast.LENGTH_LONG).show()
+                                    uriHandler.openUri(dev.martinvergara.pizarra.CrashLog.ISSUES_URL)
+                                    dev.martinvergara.pizarra.CrashLog.clear(context); crash = null
+                                },
+                                dismiss = stringResource(R.string.action_dismiss),
+                                onDismiss = { dev.martinvergara.pizarra.CrashLog.clear(context); crash = null },
+                            )
+                        }
+                        for (entry in orphans.take(3)) {
+                            Notice(
+                                stringResource(R.string.notice_recovered, entry.name.ifBlank { "—" }), stringResource(R.string.notice_open),
+                                onAction = { onOpen(DrawingRef(dev.martinvergara.pizarra.editor.EditorViewModel.RECOVERY_PREFIX + entry.key, entry.name, "", entry.time)) },
+                                dismiss = stringResource(R.string.recover_discard),
+                                onDismiss = { scope.launch { journal.clear(entry.key); orphans = journal.orphans() } },
+                            )
+                        }
+                        if (showSupport) Notice(
+                            stringResource(R.string.notice_support), stringResource(R.string.settings_support),
+                            onAction = { uriHandler.openUri("https://ko-fi.com/kbzonzito"); onUpdateSettings { it.copy(supportCardDone = true) } },
+                            dismiss = stringResource(R.string.notice_support_never),
+                            onDismiss = { onUpdateSettings { it.copy(supportCardDone = true) } },
+                        )
                     }
                 }
                 if (!vm.loading && vm.drawings.isEmpty()) {
@@ -317,6 +368,21 @@ fun GalleryScreen(
                 SheetItem(stringResource(R.string.menu_rename)) { renaming = ref; actionsFor = null }
                 SheetItem(stringResource(R.string.action_move)) { moving = ref; actionsFor = null }
                 SheetItem(stringResource(R.string.action_duplicate)) { vm.duplicate(ref); actionsFor = null }
+                if (settings.vaultUri != null) {
+                    SheetItem(stringResource(R.string.menu_copy_embed)) {
+                        val cm = context.getSystemService(android.content.ClipboardManager::class.java)
+                        cm.setPrimaryClip(android.content.ClipData.newPlainText("Obsidian", dev.martinvergara.pizarra.launch.ObsidianLinks.embed(ref)))
+                        if (android.os.Build.VERSION.SDK_INT < 33) android.widget.Toast.makeText(context, R.string.link_copied, android.widget.Toast.LENGTH_SHORT).show()
+                        actionsFor = null
+                    }
+                    SheetItem(stringResource(R.string.menu_open_obsidian)) {
+                        dev.martinvergara.pizarra.launch.ObsidianLinks.openUri(settings.vaultUri, ref)?.let { uri ->
+                            try { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, uri)) }
+                            catch (_: android.content.ActivityNotFoundException) { android.widget.Toast.makeText(context, R.string.no_obsidian, android.widget.Toast.LENGTH_SHORT).show() }
+                        }
+                        actionsFor = null
+                    }
+                }
                 SheetItem(stringResource(R.string.action_delete)) { deleting = ref; actionsFor = null }
             }
         }
@@ -463,12 +529,29 @@ private fun SheetItem(text: String, onClick: () -> Unit) {
 
 
 @Composable
-private fun Onboarding(modifier: Modifier, onDismiss: () -> Unit) {
+private fun Onboarding(modifier: Modifier, onHelp: () -> Unit, onDismiss: () -> Unit) {
     Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(stringResource(R.string.onboarding_title), style = MaterialTheme.typography.titleMedium)
             Text(stringResource(R.string.onboarding_body), style = MaterialTheme.typography.bodyMedium)
-            TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text(stringResource(R.string.onboarding_ok)) }
+            androidx.compose.foundation.layout.Row(Modifier.align(Alignment.End)) {
+                TextButton(onClick = onHelp) { Text(stringResource(R.string.help_title)) }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.onboarding_ok)) }
+            }
+        }
+    }
+}
+
+/** A card above the drawings: something that needs a look, with one action. */
+@Composable
+private fun Notice(text: String, action: String, onAction: () -> Unit, dismiss: String? = null, onDismiss: (() -> Unit)? = null) {
+    Surface(Modifier.fillMaxWidth().padding(top = 12.dp), shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Column(Modifier.padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 8.dp)) {
+            Text(text, style = MaterialTheme.typography.bodyMedium)
+            androidx.compose.foundation.layout.Row(Modifier.align(Alignment.End)) {
+                if (dismiss != null && onDismiss != null) TextButton(onClick = onDismiss) { Text(dismiss) }
+                TextButton(onClick = onAction) { Text(action) }
+            }
         }
     }
 }

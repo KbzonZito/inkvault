@@ -75,6 +75,9 @@ interface DrawingStore {
     /** Bytes of a vault file referenced by an `[[link]]` (images), resolved like Obsidian does. */
     suspend fun readLinked(link: String, from: DrawingRef?): ByteArray?
 
+    /** Notes in the vault (paths without ".md"), for links; empty outside a vault. */
+    suspend fun notes(): List<String> = emptyList()
+
     companion object {
         fun newName(): String = "Drawing " + SimpleDateFormat("yyyy-MM-dd HH.mm.ss", Locale.US).format(Date())
 
@@ -195,7 +198,10 @@ class LocalStore(private val context: Context) : DrawingStore {
         File(file(ref.uri).parentFile, fileName).writeBytes(bytes)
     }
 
-    override suspend fun readLinked(link: String, from: DrawingRef?): ByteArray? = null
+    override suspend fun readLinked(link: String, from: DrawingRef?): ByteArray? = withContext(Dispatchers.IO) {
+        val base = from?.let { file(it.uri).parentFile } ?: dir
+        File(base, link.substringBefore('|').substringAfterLast('/').trim()).takeIf { it.isFile }?.readBytes()
+    }
 }
 
 /**
@@ -212,6 +218,7 @@ class VaultStore(private val context: Context, private val tree: Uri, private va
 
     /** File name (lowercase) → document ids of images, and path → id, filled while listing. */
     private val imagesByName = HashMap<String, MutableList<Pair<String, String>>>()
+    private val notePaths = java.util.Collections.synchronizedList(ArrayList<String>())
     private val pathIndex = HashMap<String, String>()
 
     override var folders: List<String> = listOf("")
@@ -245,6 +252,7 @@ class VaultStore(private val context: Context, private val tree: Uri, private va
         val unknown = ArrayList<Pair<Child, String>>()
         imagesByName.clear()
         pathIndex.clear()
+        notePaths.clear()
         index.load()
         fun walk(id: String, path: String, depth: Int) {
             if (depth > 12) return
@@ -260,7 +268,7 @@ class VaultStore(private val context: Context, private val tree: Uri, private va
                     // Plain notes and drawings share ".md": the frontmatter tells them apart
                     when (index.known(c.id, c.modified)) {
                         true -> out.add(refOf(c, path))
-                        false -> Unit
+                        false -> notePaths.add(childPath.removeSuffix(MARKDOWN_EXTENSION))
                         null -> unknown.add(c to path)
                     }
                 } else if (c.name.substringAfterLast('.', "").lowercase() in imageExtensions) {
@@ -279,6 +287,7 @@ class VaultStore(private val context: Context, private val tree: Uri, private va
                     val drawing = isExcalidrawMarkdown(readHead(c.id))
                     index.put(c.id, c.modified, drawing)
                     if (drawing) out.add(refOf(c, path))
+                    else notePaths.add((if (path.isEmpty()) c.name else "$path/${c.name}").removeSuffix(MARKDOWN_EXTENSION))
                 } finally {
                     gate.release()
                 }
@@ -287,6 +296,11 @@ class VaultStore(private val context: Context, private val tree: Uri, private va
         index.save()
         folders = found.toList()
         out.sortedByDescending { it.lastModified }
+    }
+
+    override suspend fun notes(): List<String> {
+        if (notePaths.isEmpty()) list()
+        return synchronized(notePaths) { notePaths.sortedBy { it.lowercase() } }
     }
 
     private fun refOf(c: Child, path: String): DrawingRef {
