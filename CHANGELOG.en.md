@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.0.0-rc.1] - 2026-12-18
+
 - Quick to start: a Quick Settings tile, a home screen widget with your latest drawings, app shortcuts (new drawing, last and pinned drawings), and the lock screen note shortcut on devices that have one.
 - Share images or text from any app with Inkvault to draw on them. Insert an image or take a photo from the menu; images are saved in the vault like the plugin does (`Pasted Image …`, under Embedded Files).
 - Obsidian: copy a drawing's embed link (`![[…]]`) for a note, open it in Obsidian, and link any element to a vault note (with search) or a web page; a badge on the element opens it. A new drawing takes its name from its first text.

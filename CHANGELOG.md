@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.0.0-rc.1] - 2026-12-18
+
 - Para empezar rápido: botón en Ajustes rápidos, widget con tus últimos dibujos, accesos directos (dibujo nuevo, último y fijados) y la nota desde la pantalla de bloqueo en los equipos que la tienen.
 - Comparte imágenes o texto desde cualquier app con Inkvault para dibujar encima. Inserta una imagen o toma una foto desde el menú; las imágenes se guardan en la bóveda como lo hace el plugin (`Pasted Image …`, en Embedded Files).
 - Obsidian: copia el enlace de un dibujo (`![[…]]`) para una nota, ábrelo en Obsidian y enlaza cualquier elemento a una nota de la bóveda (con búsqueda) o a una web; una insignia en el elemento lo abre. Un dibujo nuevo toma el nombre de su primer texto.
