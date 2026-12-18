@@ -118,9 +118,9 @@ Planeado el 2026-12-16, después de la v0.2.0. Orden recomendado: 10 → 11 → 
 | Fase | Contenido | Nivel | Estado |
 | --- | --- | --- | --- |
 | 10 | **Pendientes y pulido**: lo marcado ⏳ arriba, galería más útil, detalles visuales | 🟡 | ✅ v0.3.0. ⏳ Latencia en tus equipos, contraste del lienzo oscuro, tus dibujos |
-| 11 | **Tus dibujos de Obsidian y arreglos de uso**: archivos `.md` del plugin, herramientas que se recuerdan, ventanas que se cierran solas, puntos de las formas siempre usables, selección con el dedo y por contacto, imán al redimensionar, trazo sin destello | 🟠 | |
-| 12 | **Diagramas**: texto en formas fácil de usar, etiquetas en flechas, uniones de flechas más claras, crear la forma siguiente con un toque, flechas en codo, guías para alinear | 🔴 | |
-| 13 | **Rendimiento y comodidad**: arranque y galería más rápidos, lienzo más fluido, detalles para el S Pen | 🟡 | |
+| 11 | **Tus dibujos de Obsidian y arreglos de uso**: archivos `.md` del plugin, herramientas que se recuerdan, ventanas que se cierran solas, puntos de las formas siempre usables, selección con el dedo y por contacto, imán al redimensionar, trazo sin destello | 🟠 | ✅ v0.4.0. ⏳ Confirmar en tu S Pen que ya no aparece la línea recta al levantar el lápiz; probar con los `.md` de tu bóveda |
+| 12 | **Diagramas**: texto en formas fácil de usar, etiquetas en flechas, uniones de flechas más claras, crear la forma siguiente con un toque, flechas en codo, guías para alinear | 🔴 | ✅ v0.4.0, con alinear y repartir y reconocimiento de polígonos |
+| 13 | **Rendimiento y comodidad**: arranque y galería más rápidos, lienzo más fluido, detalles para el S Pen | 🟡 | ✅ v0.4.0. ⏳ Medir el arranque en tu Tab S9 |
 | 14 | **Captura rápida con el S Pen**: abrir Inkvault desde la pantalla bloqueada, mosaico y accesos directos, compartir hacia la app, insertar en una nota | 🟠 | |
 | 15 | **Más herramientas de edición**: agrupar, bloquear, voltear, líneas de varios puntos, colores libres, imágenes, enlaces a notas | 🟠 | |
 | 16 | **Escritura a mano → texto**: convertir trazos en texto y buscar dentro de los dibujos | 🟠 | |

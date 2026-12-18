@@ -209,6 +209,12 @@ fun SettingsScreen(onBack: () -> Unit, onUpdate: ((AppSettings) -> AppSettings) 
                     label = { stringResource(if (it == PenButton.Eraser) R.string.tool_eraser else R.string.pen_button_select) },
                     onSelect = { b -> update { s -> s.copy(penButton = b) } },
                 )
+                SwitchRow(
+                    title = stringResource(R.string.settings_pen_double_undo),
+                    summary = stringResource(R.string.settings_pen_double_undo_summary),
+                    checked = settings.penDoubleUndo,
+                    onChange = { on -> update { s -> s.copy(penDoubleUndo = on) } },
+                )
             }
 
             Section(stringResource(R.string.settings_canvas)) {

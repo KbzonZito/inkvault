@@ -131,6 +131,15 @@ fun insideLasso(e: Element, lasso: List<Vec>): Boolean {
     return inside >= total * 0.8
 }
 
+/** Lasso selection by contact: any part of the element is inside, or the lasso crosses it. */
+fun touchesLasso(e: Element, lasso: List<Vec>, tolerance: Double): Boolean {
+    if (lasso.size < 3) return false
+    val pts = worldOutline(e)
+    if (pts.isEmpty()) return false
+    if (pts.any { pointInPolygon(it, lasso) }) return true
+    return intersectsPath(e, lasso + lasso.first(), tolerance)
+}
+
 fun pathLength(points: List<Vec>): Double {
     var len = 0.0
     for (i in 1 until points.size) len += hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y)

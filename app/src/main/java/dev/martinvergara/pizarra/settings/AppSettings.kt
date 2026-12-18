@@ -39,7 +39,7 @@ enum class PenButton { Eraser, Select }
 enum class CanvasTheme { FollowApp, Light, Dark }
 
 /** Gallery order. */
-enum class GallerySort { Recent, Name, Oldest }
+enum class GallerySort { Recent, Opened, Name, Oldest }
 
 /** A saved pen: kind (pen or highlighter), color and width, one tap away in the pen options. */
 data class PenPreset(val highlighter: Boolean, val color: String, val width: Double) {
@@ -84,6 +84,10 @@ data class AppSettings(
     val gallerySort: GallerySort = GallerySort.Recent,
     /** Drawings pinned to the top of the gallery, by uri. */
     val pinned: Set<String> = emptySet(),
+    /** Two presses of the pen's button in the air undo. */
+    val penDoubleUndo: Boolean = true,
+    /** Drawings opened most recently first, by uri (at most 30). */
+    val recent: List<String> = emptyList(),
 )
 
 val LocalAppSettings = staticCompositionLocalOf { AppSettings() }
@@ -113,6 +117,16 @@ class SettingsRepository(private val context: Context) {
         val penPresets = stringPreferencesKey("pen_presets")
         val gallerySort = stringPreferencesKey("gallery_sort")
         val pinned = androidx.datastore.preferences.core.stringSetPreferencesKey("pinned")
+        val toolMemory = stringPreferencesKey("tool_memory")
+        val penDoubleUndo = booleanPreferencesKey("pen_double_undo")
+        val recent = stringPreferencesKey("recent")
+    }
+
+    /** Tools and their options as last used (JSON), kept apart from [AppSettings] so changing them does not redraw the app. */
+    suspend fun toolMemory(): String? = context.dataStore.data.first()[Keys.toolMemory]
+
+    suspend fun saveToolMemory(json: String) {
+        context.dataStore.edit { it[Keys.toolMemory] = json }
     }
 
     private fun read(p: Preferences): AppSettings {
@@ -139,6 +153,8 @@ class SettingsRepository(private val context: Context) {
             penPresets = p[Keys.penPresets]?.let { v -> v.split(';').filter { it.isNotBlank() }.mapNotNull(PenPreset::decode) } ?: d.penPresets,
             gallerySort = p[Keys.gallerySort].toEnum(d.gallerySort),
             pinned = p[Keys.pinned] ?: d.pinned,
+            penDoubleUndo = p[Keys.penDoubleUndo] ?: d.penDoubleUndo,
+            recent = p[Keys.recent]?.split('\n')?.filter { it.isNotBlank() } ?: d.recent,
         )
     }
 
@@ -164,6 +180,8 @@ class SettingsRepository(private val context: Context) {
         p[Keys.penPresets] = s.penPresets.joinToString(";") { it.encode() }
         p[Keys.gallerySort] = s.gallerySort.name
         p[Keys.pinned] = s.pinned
+        p[Keys.penDoubleUndo] = s.penDoubleUndo
+        p[Keys.recent] = s.recent.joinToString("\n")
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map(::read)

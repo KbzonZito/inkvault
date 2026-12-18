@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+- Tus dibujos de Obsidian en `.md` ya aparecen: la app revisa toda la bóveda y reconoce los archivos del plugin de Excalidraw aunque no terminen en `.excalidraw.md`. Los dibujos nuevos usan la carpeta, el nombre y la extensión que configuraste en el plugin.
+- Las herramientas se recuerdan entre dibujos y al reiniciar: lápiz, grosor, color, tipo de borrador, forma y modo de selección.
+- Los paneles de herramientas se cierran al tocar fuera, y los colores ya no se salen del borde.
+- Los puntos de una forma recién creada se pueden usar con cualquier herramienta. Con el dedo, toca para seleccionar, arrastra lo seleccionado para moverlo o arrastra el fondo para desplazarte. Nuevos modos de selección: rodear, tocar o pincel. Redimensionar respeta el imán a la cuadrícula.
+- Diagramas: escribe dentro de formas y flechas con doble toque, con el botón de texto o con el teclado. Las flechas llevan etiquetas centradas. Las flechas de una forma seleccionada crean la siguiente ya conectada. Alinea y reparte varios elementos.
+- Flechas en codo (solo horizontales y verticales) que se recalculan al mover las formas, guías rojas que ayudan a alinear al mover y reconocimiento de triángulos y otros polígonos al dejar el lápiz quieto.
+- Borrador con lazo para borrar lo que rodees, doble pulsación del botón del S Pen para deshacer (configurable) y orden por dibujos abiertos hace poco.
+- Más rápido: arranque precompilado, lienzo fluido en dibujos grandes y el trazo se fija en el mismo cuadro al levantar el lápiz, sin destello.
+
 ## [0.3.0] - 2026-12-16
 
 - Galería: mueve dibujos a otra carpeta de la bóveda (o a una nueva), filtra por carpeta con los chips de abajo, fija tus favoritos arriba y ordena por más recientes, nombre o más antiguos.

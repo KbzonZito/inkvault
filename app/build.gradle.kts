@@ -95,6 +95,8 @@ dependencies {
     implementation(libs.ink.rendering)
     implementation(libs.ink.strokes)
     implementation(libs.androidx.documentfile)
+    // Installs the baseline profile (src/main/baseline-prof.txt) so startup code is compiled ahead of time
+    implementation(libs.androidx.profileinstaller)
     debugImplementation(libs.compose.ui.tooling)
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

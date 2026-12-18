@@ -20,6 +20,8 @@ object ShapeRecognizer {
     sealed interface Result
     data class Line(val start: Vec, val end: Vec, val arrow: Boolean) : Result
     data class Closed(val kind: ShapeKind, val bounds: Bounds) : Result
+    /** A closed shape with straight sides (a triangle, a pentagon…), drawn as a closed line. */
+    data class Polygon(val corners: List<Vec>) : Result
 
     fun recognize(points: List<Vec>): Result? {
         val pts = dedupe(points)
@@ -47,7 +49,7 @@ object ShapeRecognizer {
         val diamondCorners = listOf(Vec(cx, b.minY), Vec(b.maxX, cy), Vec(cx, b.maxY), Vec(b.minX, cy))
         val diamond = pts.map { p -> (0 until 4).minOf { i -> distanceToSegment(p, diamondCorners[i], diamondCorners[(i + 1) % 4]) } }.average()
         val best = listOf(ShapeKind.Rectangle to rect, ShapeKind.Ellipse to ellipse, ShapeKind.Diamond to diamond).minBy { it.second }
-        if (best.second > tol) return null
+        if (best.second > tol) return polygon(pts, length, diag)
         // The stroke must go around the shape about once, not scribble over it
         val perimeter = when (best.first) {
             ShapeKind.Rectangle -> 2 * (b.width + b.height)
@@ -61,6 +63,27 @@ object ShapeRecognizer {
             if (corners.any { c -> pts.minOf { dist(it, c) } > 0.22 * min(b.width, b.height) + 4 }) return null
         }
         return Closed(best.first, b)
+    }
+
+    /** Straight sides between a few clear corners, and a stroke that goes around once. */
+    private fun polygon(pts: List<Vec>, length: Double, diag: Double): Polygon? {
+        val closed = pts + pts.first()
+        val corners = dev.martinvergara.pizarra.scene.simplify(closed, 0.06 * diag).dropLast(1)
+        if (corners.size !in 3..6) return null
+        val ring = corners + corners.first()
+        val perimeter = ring.zipWithNext().sumOf { (a, b) -> dist(a, b) }
+        if (length < 0.85 * perimeter || length > 1.3 * perimeter) return null
+        // Every point of the stroke lies near a side
+        val dev = pts.map { p -> (0 until ring.size - 1).minOf { i -> distanceToSegment(p, ring[i], ring[i + 1]) } }
+        if (dev.average() > 0.035 * diag + 1.5 || dev.max() > 0.1 * diag + 3) return null
+        // Sides of very different directions only: no near-straight "corners"
+        for (i in corners.indices) {
+            val a = corners[(i + corners.size - 1) % corners.size]; val b = corners[i]; val c = corners[(i + 1) % corners.size]
+            val v1 = Vec(a.x - b.x, a.y - b.y); val v2 = Vec(c.x - b.x, c.y - b.y)
+            val cos = (v1.x * v2.x + v1.y * v2.y) / (hypot(v1.x, v1.y) * hypot(v2.x, v2.y) + 1e-9)
+            if (cos < -0.94) return null
+        }
+        return Polygon(corners)
     }
 
     private fun straight(pts: List<Vec>, length: Double): Line? {

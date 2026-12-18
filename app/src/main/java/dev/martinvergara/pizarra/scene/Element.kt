@@ -100,6 +100,8 @@ data class Element(
     val endArrowhead: String? = null,
     val startBinding: Binding? = null,
     val endBinding: Binding? = null,
+    /** Excalidraw's elbow arrows: only horizontal and vertical segments. */
+    val elbowed: Boolean = false,
     // text
     val text: String = "",
     val originalText: String = "",
@@ -192,6 +194,7 @@ data class Element(
                 endArrowhead = if (json.containsKey("endArrowhead")) json.str("endArrowhead") else if (type == ElementType.ARROW) "arrow" else null,
                 startBinding = (json["startBinding"] as? JsonObject)?.toBinding(),
                 endBinding = (json["endBinding"] as? JsonObject)?.toBinding(),
+                elbowed = json.bool("elbowed") ?: false,
                 text = json.str("text") ?: "",
                 originalText = json.str("originalText") ?: json.str("rawText") ?: json.str("text") ?: "",
                 fontSize = json.dbl("fontSize") ?: 20.0,
@@ -280,7 +283,7 @@ data class Element(
             put("endBinding", endBinding?.toJson() ?: JsonNull)
             put("startArrowhead", startArrowhead?.let { JsonPrimitive(it) } ?: JsonNull)
             put("endArrowhead", endArrowhead?.let { JsonPrimitive(it) } ?: JsonNull)
-            if (type == ElementType.ARROW && !out.containsKey("elbowed")) put("elbowed", JsonPrimitive(false))
+            if (type == ElementType.ARROW) put("elbowed", JsonPrimitive(elbowed))
         }
         if (isText) {
             put("text", JsonPrimitive(text))

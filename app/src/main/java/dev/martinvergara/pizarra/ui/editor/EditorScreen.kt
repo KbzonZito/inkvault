@@ -1,5 +1,8 @@
 package dev.martinvergara.pizarra.ui.editor
 
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.ui.input.pointer.pointerInput
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -56,6 +59,14 @@ import androidx.compose.material.icons.outlined.FlipToBack
 import androidx.compose.material.icons.outlined.FlipToFront
 import androidx.compose.material.icons.outlined.HighlightAlt
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.AlignHorizontalLeft
+import androidx.compose.material.icons.outlined.AlignHorizontalCenter
+import androidx.compose.material.icons.outlined.AlignHorizontalRight
+import androidx.compose.material.icons.outlined.AlignVerticalTop
+import androidx.compose.material.icons.outlined.AlignVerticalCenter
+import androidx.compose.material.icons.outlined.AlignVerticalBottom
+import androidx.compose.material.icons.outlined.HorizontalDistribute
+import androidx.compose.material.icons.outlined.VerticalDistribute
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material3.AlertDialog
@@ -260,6 +271,7 @@ private fun Editor(vm: EditorViewModel, state: EditorState, onBack: () -> Unit, 
                 view.penButton = settings.penButton
                 view.showGrid = settings.grid
                 view.haptics = settings.haptics
+                view.penDoubleUndo = settings.penDoubleUndo
                 view.shapeRecognition = settings.shapeRecognition
                 view.contentDescription = canvasLabel
                 state.snapToGrid = settings.snapToGrid
@@ -269,6 +281,22 @@ private fun Editor(vm: EditorViewModel, state: EditorState, onBack: () -> Unit, 
             },
             modifier = Modifier.fillMaxSize(),
         )
+
+        // An open panel closes with a touch anywhere else; that touch does nothing on the canvas
+        if (showProperties) {
+            Box(
+                Modifier.fillMaxSize().pointerInput(Unit) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false).consume()
+                        showProperties = false
+                        do {
+                            val event = awaitPointerEvent()
+                            event.changes.forEach { it.consume() }
+                        } while (event.changes.any { it.pressed })
+                    }
+                },
+            )
+        }
 
         SaveIndicator(vm.status, Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 8.dp).alpha(uiAlpha))
 
@@ -280,7 +308,7 @@ private fun Editor(vm: EditorViewModel, state: EditorState, onBack: () -> Unit, 
                 enter = fadeIn() + scaleIn(initialScale = 0.9f),
                 exit = fadeOut() + scaleOut(targetScale = 0.9f),
             ) {
-                SelectionActions(state, vertical, onStyle = { showProperties = !showProperties }, redraw = redraw, onCopy = {
+                SelectionActions(state, vertical, onStyle = { showProperties = !showProperties }, redraw = redraw, onText = { canvasView?.writeInSelection() }, onCopy = {
                     state.selectionAsClipboard()?.let { json ->
                         val cm = context.getSystemService(android.content.ClipboardManager::class.java)
                         cm.setPrimaryClip(android.content.ClipData.newPlainText("Excalidraw", json))
@@ -487,9 +515,36 @@ private fun RoundButton(icon: ImageVector, label: String, onClick: () -> Unit) {
 private fun BackButton(onBack: () -> Unit) = RoundButton(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.editor_back), onBack)
 
 @Composable
-private fun SelectionActions(state: EditorState, vertical: Boolean, onStyle: () -> Unit, redraw: () -> Unit, onCopy: () -> Unit) {
+private fun SelectionActions(state: EditorState, vertical: Boolean, onStyle: () -> Unit, redraw: () -> Unit, onCopy: () -> Unit, onText: () -> Unit) {
     Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.secondaryContainer, shadowElevation = 4.dp) {
+        val sel = state.selectedElements
+        val canWrite = sel.size == 1 && (sel[0].type in dev.martinvergara.pizarra.scene.ElementType.shapes || sel[0].isLinear)
+        val canAlign = sel.filter { it.containerId == null }.map { it.groupIds.lastOrNull() ?: it.id }.distinct().size >= 2
+        var alignMenu by remember { mutableStateOf(false) }
         val items = @Composable {
+            if (canWrite) IconButton(onClick = onText) { Icon(Icons.Outlined.TextFields, stringResource(R.string.action_text)) }
+            if (canAlign) Box {
+                IconButton(onClick = { alignMenu = true }) { Icon(Icons.Outlined.AlignHorizontalLeft, stringResource(R.string.action_align)) }
+                androidx.compose.material3.DropdownMenu(expanded = alignMenu, onDismissRequest = { alignMenu = false }) {
+                    val options = listOf(
+                        Triple(EditorState.Align.Left, Icons.Outlined.AlignHorizontalLeft, R.string.arrange_left),
+                        Triple(EditorState.Align.CenterH, Icons.Outlined.AlignHorizontalCenter, R.string.arrange_center),
+                        Triple(EditorState.Align.Right, Icons.Outlined.AlignHorizontalRight, R.string.arrange_right),
+                        Triple(EditorState.Align.Top, Icons.Outlined.AlignVerticalTop, R.string.arrange_top),
+                        Triple(EditorState.Align.Middle, Icons.Outlined.AlignVerticalCenter, R.string.arrange_middle),
+                        Triple(EditorState.Align.Bottom, Icons.Outlined.AlignVerticalBottom, R.string.arrange_bottom),
+                        Triple(EditorState.Align.SpreadH, Icons.Outlined.HorizontalDistribute, R.string.arrange_spread_h),
+                        Triple(EditorState.Align.SpreadV, Icons.Outlined.VerticalDistribute, R.string.arrange_spread_v),
+                    )
+                    for ((how, icon, label) in options) {
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { Text(stringResource(label)) },
+                            leadingIcon = { Icon(icon, null) },
+                            onClick = { state.align(how); alignMenu = false; redraw() },
+                        )
+                    }
+                }
+            }
             IconButton(onClick = onStyle) { Icon(Icons.Outlined.Palette, stringResource(R.string.action_style)) }
             IconButton(onClick = onCopy) { Icon(Icons.Outlined.ContentCopy, stringResource(R.string.action_copy)) }
             IconButton(onClick = { state.duplicateSelection(); redraw() }) { Icon(Icons.Outlined.ControlPointDuplicate, stringResource(R.string.action_duplicate)) }

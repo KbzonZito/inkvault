@@ -78,6 +78,9 @@ class EditorState(initial: Scene, val metrics: TextMetrics) {
     var style by mutableStateOf(Style())
     /** Partial erases only the touched part of pen strokes; Stroke erases whole elements. */
     var eraserPartial by mutableStateOf(true)
+    var selectMode by mutableStateOf(SelectMode.Enclose)
+    /** The eraser draws a loop and erases what it surrounds. */
+    var eraserLasso by mutableStateOf(false)
     var snapToGrid = false
 
     /** Bumped whenever the drawing changes and needs saving. */
@@ -166,7 +169,23 @@ class EditorState(initial: Scene, val metrics: TextMetrics) {
     }
 
     /** Replaces the elements live (during a gesture); history is handled by [begin]/[end]. */
-    fun setElements(elements: List<Element>) {
+    fun setElements(elements: List<Element>) = setElementsRaw(placeLabels(elements))
+
+    /** Keeps arrow labels at the middle of their arrows, wherever the arrows went. */
+    fun placeLabels(elements: List<Element>): List<Element> {
+        if (elements.none { it.isText && it.containerId != null }) return elements
+        val byId = elements.associateBy { it.id }
+        return elements.map { t ->
+            if (!t.isText || t.isDeleted) return@map t
+            val c = t.containerId?.let { byId[it] }?.takeIf { it.isLinear } ?: return@map t
+            val m = labelAnchor(c)
+            val nx = m.x - t.width / 2
+            val ny = m.y - t.height / 2
+            if (kotlin.math.abs(nx - t.x) < 1e-6 && kotlin.math.abs(ny - t.y) < 1e-6) t else t.copy(x = nx, y = ny, angle = 0.0)
+        }
+    }
+
+    private fun setElementsRaw(elements: List<Element>) {
         scene = scene.copy(elements = elements)
         revision++
         onSceneChanged()
@@ -237,6 +256,7 @@ class EditorState(initial: Scene, val metrics: TextMetrics) {
         style = next.copy(fontFamily = next.fontFamily)
         val ids = selection + sel.flatMap { e -> e.boundElements.orEmpty().filter { it.type == "text" }.map { it.id } }
         var elements = scene.elements.map { e -> if (e.id in ids && !e.isDeleted) next.applyTo(e).bumped() else e }
+        elements = rerouteElbows(elements, ids)
         elements = relayoutTexts(elements, ids)
         commit(elements)
     }
@@ -547,18 +567,87 @@ class EditorState(initial: Scene, val metrics: TextMetrics) {
     }
 
     /** Records the binding on both sides. */
-    fun bind(elements: List<Element>, arrowId: String, startId: String?, endId: String?): List<Element> = elements.map { e ->
+    fun bind(elements: List<Element>, arrowId: String, startId: String?, endId: String?): List<Element> {
+        val byId = elements.associateBy { it.id }
+        return elements.map { e -> bindOne(e, byId, arrowId, startId, endId) }
+    }
+
+    private fun bindOne(e: Element, byId: Map<String, Element>, arrowId: String, startId: String?, endId: String?): Element =
         when (e.id) {
-            arrowId -> e.copy(
-                startBinding = startId?.let { Binding(it, 0.0, 4.0) },
-                endBinding = endId?.let { Binding(it, 0.0, 4.0) },
-            )
+            arrowId -> {
+                val abs = e.points.map { Vec(e.x + it.x, e.y + it.y) }
+                e.copy(
+                    startBinding = startId?.let { Binding(it, 0.0, 4.0, if (e.elbowed) fixedPoint(byId[it], abs.first()) else kotlinx.serialization.json.JsonObject(emptyMap())) },
+                    endBinding = endId?.let { Binding(it, 0.0, 4.0, if (e.elbowed) fixedPoint(byId[it], abs.last()) else kotlinx.serialization.json.JsonObject(emptyMap())) },
+                )
+            }
             startId, endId -> {
                 val list = e.boundElements.orEmpty()
                 if (list.any { it.id == arrowId }) e else e.copy(boundElements = list + BoundElement(arrowId, "arrow")).bumped()
             }
             else -> e
         }
+
+    /** Excalidraw elbow arrows remember where on the shape they attach, as a fraction of its size. */
+    private fun fixedPoint(target: Element?, at: Vec): kotlinx.serialization.json.JsonObject {
+        if (target == null || target.width <= 0 || target.height <= 0) return kotlinx.serialization.json.JsonObject(emptyMap())
+        val fx = ((at.x - target.x) / target.width).coerceIn(0.0, 1.0)
+        val fy = ((at.y - target.y) / target.height).coerceIn(0.0, 1.0)
+        return kotlinx.serialization.json.JsonObject(mapOf("fixedPoint" to kotlinx.serialization.json.JsonArray(listOf(
+            kotlinx.serialization.json.JsonPrimitive(Math.round(fx * 10000) / 10000.0), kotlinx.serialization.json.JsonPrimitive(Math.round(fy * 10000) / 10000.0),
+        ))))
+    }
+
+    /** Re-draws elbow arrows among [ids] as horizontal and vertical segments between their ends. */
+    fun rerouteElbows(elements: List<Element>, ids: Set<String>): List<Element> {
+        val byId = elements.associateBy { it.id }
+        val out = elements.map { a ->
+            if (!a.elbowed || a.id !in ids || a.points.size < 2 || a.isDeleted) return@map a
+            val abs = a.points.map { Vec(a.x + it.x, a.y + it.y) }
+            val s = a.startBinding?.elementId?.let { byId[it] }?.takeUnless { it.isDeleted }
+            val t = a.endBinding?.elementId?.let { byId[it] }?.takeUnless { it.isDeleted }
+            withAbsolutePoints(a, elbowRoute(abs.first(), abs.last(), s, t))
+        }
+        val rebound = out.filter { it.elbowed && it.id in ids && (it.startBinding != null || it.endBinding != null) }
+        return rebound.fold(out) { acc, a -> bind(acc, a.id, a.startBinding?.elementId, a.endBinding?.elementId) }
+    }
+
+    /**
+     * Horizontal and vertical segments from [from] to [to]. A bound end leaves its shape from the
+     * middle of the side that faces the other end.
+     */
+    fun elbowRoute(from: Vec, to: Vec, startShape: Element?, endShape: Element?, gap: Double = 4.0): List<Vec> {
+        val aim0 = endShape?.center() ?: to
+        val aim1 = startShape?.center() ?: from
+        fun side(shape: Element, toward: Vec): Pair<Vec, Boolean> {
+            val c = shape.center()
+            val dx = toward.x - c.x; val dy = toward.y - c.y
+            val horizontal = kotlin.math.abs(dx) >= kotlin.math.abs(dy)
+            val p = if (horizontal) Vec(if (dx >= 0) shape.x + shape.width + gap else shape.x - gap, c.y)
+            else Vec(c.x, if (dy >= 0) shape.y + shape.height + gap else shape.y - gap)
+            return p to horizontal
+        }
+        val d = Vec(aim0.x - aim1.x, aim0.y - aim1.y)
+        val freeHorizontal = kotlin.math.abs(d.x) >= kotlin.math.abs(d.y)
+        val (s, sh) = startShape?.let { side(it, aim0) } ?: (from to freeHorizontal)
+        val (e, eh) = endShape?.let { side(it, aim1) } ?: (to to (if (startShape != null) sh else freeHorizontal))
+        val pts = when {
+            sh && eh -> { val mx = (s.x + e.x) / 2; listOf(s, Vec(mx, s.y), Vec(mx, e.y), e) }
+            !sh && !eh -> { val my = (s.y + e.y) / 2; listOf(s, Vec(s.x, my), Vec(e.x, my), e) }
+            sh -> listOf(s, Vec(e.x, s.y), e)
+            else -> listOf(s, Vec(s.x, e.y), e)
+        }
+        // Drop repeated and in-line points, so a straight connection stays two points
+        val clean = ArrayList<Vec>()
+        for (p in pts) {
+            if (clean.isNotEmpty() && dist(clean.last(), p) < 0.5) continue
+            if (clean.size >= 2) {
+                val a = clean[clean.size - 2]; val b = clean.last()
+                val inLine = (kotlin.math.abs(a.x - b.x) < 0.5 && kotlin.math.abs(b.x - p.x) < 0.5) || (kotlin.math.abs(a.y - b.y) < 0.5 && kotlin.math.abs(b.y - p.y) < 0.5)
+                if (inLine) clean[clean.size - 1] = p else clean.add(p)
+            } else clean.add(p)
+        }
+        return if (clean.size >= 2) clean else listOf(s, e)
     }
 
     /** Re-aims arrows bound to moved shapes; arrows that moved themselves just keep going. */
@@ -569,6 +658,12 @@ class EditorState(initial: Scene, val metrics: TextMetrics) {
             val s = a.startBinding?.elementId?.takeIf { it in moved }?.let { byId[it] }?.takeUnless { it.isDeleted }
             val t = a.endBinding?.elementId?.takeIf { it in moved }?.let { byId[it] }?.takeUnless { it.isDeleted }
             if (s == null && t == null) return@map a
+            if (a.elbowed) {
+                val abs = a.points.map { Vec(a.x + it.x, a.y + it.y) }
+                val st = a.startBinding?.elementId?.let { byId[it] }?.takeUnless { it.isDeleted }
+                val et = a.endBinding?.elementId?.let { byId[it] }?.takeUnless { it.isDeleted }
+                return@map withAbsolutePoints(a, elbowRoute(abs.first(), abs.last(), st, et))
+            }
             val pts = a.points.map { Vec(a.x + it.x, a.y + it.y) }.toMutableList()
             val startTarget = a.startBinding?.elementId?.let { byId[it] }
             val endTarget = a.endBinding?.elementId?.let { byId[it] }
@@ -587,7 +682,12 @@ class EditorState(initial: Scene, val metrics: TextMetrics) {
 
     // ---- text ----
 
-    fun maxTextWidth(container: Element): Double = when (container.type) {
+    fun maxTextWidth(container: Element): Double = when {
+        container.isLinear -> max(80.0, dev.martinvergara.pizarra.scene.pathLength(container.points) * 0.7)
+        else -> shapeTextWidth(container)
+    }
+
+    private fun shapeTextWidth(container: Element): Double = when (container.type) {
         ElementType.ELLIPSE -> (container.width / 2 * sqrt(2.0)).roundToInt() - BOUND_TEXT_PADDING * 2
         ElementType.DIAMOND -> (container.width / 2).roundToInt() - BOUND_TEXT_PADDING * 2
         else -> container.width - BOUND_TEXT_PADDING * 2
@@ -609,7 +709,7 @@ class EditorState(initial: Scene, val metrics: TextMetrics) {
             val wrapped = metrics.wrap(t.originalText, t.fontFamily, t.fontSize, maxTextWidth(container))
             val (w, h) = metrics.measure(wrapped, t.fontFamily, t.fontSize, t.lineHeight)
             val needed = h + BOUND_TEXT_PADDING * 2 * (if (container.type == ElementType.RECTANGLE) 1.0 else 1.6)
-            if (needed > container.height) grow[container.id] = needed
+            if (needed > container.height && !container.isLinear) grow[container.id] = needed
             t.copy(text = wrapped, width = w, height = h)
         }
         val grown = out.map { e -> grow[e.id]?.let { h -> e.copy(height = h) } ?: e }
@@ -617,8 +717,54 @@ class EditorState(initial: Scene, val metrics: TextMetrics) {
         return grown.map { t ->
             val c = t.containerId?.let { grownById[it] } ?: return@map t
             if (!t.isText || (t.id !in changed && c.id !in changed && c.id !in grow)) return@map t
+            if (c.isLinear) {
+                val m = labelAnchor(c)
+                return@map t.copy(x = m.x - t.width / 2, y = m.y - t.height / 2, angle = 0.0)
+            }
             t.copy(x = c.x + (c.width - t.width) / 2, y = c.y + (c.height - t.height) / 2, angle = c.angle)
         }
+    }
+
+    // ---- align and distribute ----
+
+    enum class Align { Left, CenterH, Right, Top, Middle, Bottom, SpreadH, SpreadV }
+
+    /** Lines up the selected elements (each group or container moves as one) along an edge or center, or spaces them evenly. */
+    fun align(how: Align) {
+        val units = selectedElements.filter { it.containerId == null }.groupBy { it.groupIds.lastOrNull() ?: it.id }.values.toList()
+        if (units.size < 2) return
+        val boxes = units.map { u -> u to u.map { rotatedBounds(it) }.reduce { a, b -> a.union(b) } }
+        val all = boxes.map { it.second }.reduce { a, b -> a.union(b) }
+        val moves = HashMap<String, Vec>()
+        fun shift(unit: List<Element>, dx: Double, dy: Double) { for (e in unit) moves[e.id] = Vec(dx, dy) }
+        when (how) {
+            Align.Left -> boxes.forEach { (u, b) -> shift(u, all.minX - b.minX, 0.0) }
+            Align.CenterH -> boxes.forEach { (u, b) -> shift(u, all.center.x - b.center.x, 0.0) }
+            Align.Right -> boxes.forEach { (u, b) -> shift(u, all.maxX - b.maxX, 0.0) }
+            Align.Top -> boxes.forEach { (u, b) -> shift(u, 0.0, all.minY - b.minY) }
+            Align.Middle -> boxes.forEach { (u, b) -> shift(u, 0.0, all.center.y - b.center.y) }
+            Align.Bottom -> boxes.forEach { (u, b) -> shift(u, 0.0, all.maxY - b.maxY) }
+            Align.SpreadH, Align.SpreadV -> {
+                if (boxes.size < 3) return
+                val horizontal = how == Align.SpreadH
+                val sorted = boxes.sortedBy { if (horizontal) it.second.center.x else it.second.center.y }
+                val size = sorted.sumOf { if (horizontal) it.second.width else it.second.height }
+                val span = if (horizontal) all.width else all.height
+                val gap = (span - size) / (sorted.size - 1)
+                var cursor = if (horizontal) all.minX else all.minY
+                for ((u, b) in sorted) {
+                    if (horizontal) shift(u, cursor - b.minX, 0.0) else shift(u, 0.0, cursor - b.minY)
+                    cursor += (if (horizontal) b.width else b.height) + gap
+                }
+            }
+        }
+        val moved = expandWithBound(moves.keys)
+        var elements = scene.elements.map { e ->
+            val d = moves[e.id] ?: e.containerId?.let { moves[it] } ?: return@map e
+            if (e.id in moved) e.copy(x = e.x + d.x, y = e.y + d.y).bumped() else e
+        }
+        elements = updateBoundArrows(elements, moved)
+        commit(elements)
     }
 
     /** Applies the text field's content; empty text deletes the element. */
@@ -647,6 +793,23 @@ class EditorState(initial: Scene, val metrics: TextMetrics) {
 
     companion object {
         const val BOUND_TEXT_PADDING = 5.0
+
+        /** Where an arrow's label sits: halfway along the arrow. */
+        fun labelAnchor(e: Element): Vec {
+            val pts = e.points.map { rotate(Vec(e.x + it.x, e.y + it.y), e.center(), e.angle) }
+            if (pts.size < 2) return e.center()
+            val half = dev.martinvergara.pizarra.scene.pathLength(pts) / 2
+            var walked = 0.0
+            for (i in 1 until pts.size) {
+                val d = dist(pts[i - 1], pts[i])
+                if (walked + d >= half && d > 0) {
+                    val t = (half - walked) / d
+                    return Vec(pts[i - 1].x + (pts[i].x - pts[i - 1].x) * t, pts[i - 1].y + (pts[i].y - pts[i - 1].y) * t)
+                }
+                walked += d
+            }
+            return pts.last()
+        }
 
         /** Re-bases a linear element so its first point is (0, 0), as Excalidraw keeps them. */
         fun withAbsolutePoints(e: Element, absolute: List<Vec>): Element {

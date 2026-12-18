@@ -123,6 +123,10 @@ class SceneRenderer(private val fonts: Fonts) {
         }
     }
 
+    /** Canvas color behind arrow labels, so the arrow does not run through the words. */
+    var labelBackground: Int = 0xFFFFFFFF.toInt()
+    private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
     fun drawElement(canvas: Canvas, e: Element, alphaFactor: Float = 1f, container: Element? = null) {
         val opacity = (e.opacity / 100.0).toFloat().coerceIn(0f, 1f) * alphaFactor
         if (opacity <= 0f) return
@@ -137,7 +141,14 @@ class SceneRenderer(private val fonts: Fonts) {
         val layered = opacity < 1f
         if (layered) canvas.saveLayerAlpha(null, (opacity * 255).toInt())
         when (e.type) {
-            ElementType.TEXT -> drawText(canvas, e)
+            ElementType.TEXT -> {
+                if (container != null && container.isLinear) {
+                    labelPaint.color = labelBackground
+                    val pad = 4f
+                    canvas.drawRoundRect(-pad, -pad, e.width.toFloat() + pad, e.height.toFloat() + pad, 6f, 6f, labelPaint)
+                }
+                drawText(canvas, e)
+            }
             ElementType.IMAGE -> drawImage(canvas, e)
             ElementType.RECTANGLE, ElementType.ELLIPSE, ElementType.DIAMOND, ElementType.LINE, ElementType.ARROW, ElementType.FREEDRAW -> {
                 for ((path, paint) in built(e).paths) canvas.drawPath(path, paint)

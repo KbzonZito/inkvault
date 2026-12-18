@@ -10,11 +10,22 @@ enum class Tool { Select, Pen, Shapes, Arrow, Text, Eraser }
 
 enum class PenKind { Pen, Highlighter }
 
+/** How the selection tool picks elements with the pen. */
+enum class SelectMode {
+    /** Lasso around elements; only those fully inside are picked. */
+    Enclose,
+    /** Lasso; anything it crosses or encloses is picked. */
+    Touch,
+    /** Everything the pen passes over is picked, like painting the selection. */
+    Brush,
+}
+
 enum class ShapeKind(val type: String) { Rectangle(ElementType.RECTANGLE), Ellipse(ElementType.ELLIPSE), Diamond(ElementType.DIAMOND) }
 
 enum class LinearKind(val type: String) { Arrow(ElementType.ARROW), Line(ElementType.LINE) }
 
 /** Look of new elements; the properties panel edits it, or the selection when there is one. */
+@kotlinx.serialization.Serializable
 data class Style(
     val strokeColor: String = "#1e1e1e",
     val backgroundColor: String = "transparent",
@@ -29,6 +40,8 @@ data class Style(
     val textAlign: String = "left",
     val startArrowhead: String? = null,
     val endArrowhead: String? = "arrow",
+    /** New arrows go only horizontally and vertically (Excalidraw's elbow arrows). */
+    val elbow: Boolean = false,
 ) {
     fun applyTo(e: Element): Element {
         var out = e.copy(
@@ -45,7 +58,10 @@ data class Style(
             )
         }
         if (e.isFreedraw) out = out.copy(backgroundColor = backgroundColor)
-        if (e.type == ElementType.ARROW) out = out.copy(startArrowhead = startArrowhead, endArrowhead = endArrowhead)
+        if (e.type == ElementType.ARROW) {
+            out = out.copy(startArrowhead = startArrowhead, endArrowhead = endArrowhead, elbowed = elbow)
+            if (elbow) out = out.copy(roundness = null)
+        }
         if (e.isText) out = out.copy(fontFamily = fontFamily, fontSize = fontSize, textAlign = if (e.containerId != null) e.textAlign else textAlign)
         return out
     }
@@ -76,6 +92,7 @@ data class Style(
             textAlign = if (e.isText) e.textAlign else base.textAlign,
             startArrowhead = if (e.type == ElementType.ARROW) e.startArrowhead else base.startArrowhead,
             endArrowhead = if (e.type == ElementType.ARROW) e.endArrowhead else base.endArrowhead,
+            elbow = if (e.type == ElementType.ARROW) e.elbowed else base.elbow,
         )
 
         /** Excalidraw's palette: the stroke and background picks of its toolbar. */

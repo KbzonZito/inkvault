@@ -30,6 +30,7 @@ import dev.martinvergara.pizarra.scene.Vec
 import dev.martinvergara.pizarra.scene.dist
 import dev.martinvergara.pizarra.scene.hitTest
 import dev.martinvergara.pizarra.scene.insideLasso
+import dev.martinvergara.pizarra.scene.touchesLasso
 import dev.martinvergara.pizarra.scene.intersectsPath
 import dev.martinvergara.pizarra.scene.rotate
 import dev.martinvergara.pizarra.scene.rotatedBounds
@@ -89,6 +90,23 @@ class CanvasView(context: Context, private val state: EditorState, private val r
         })
         ink.eagerInit()
         state.onSceneChanged = { layer.invalidate() }
+        // A physical keyboard types into the selected shape
+        isFocusable = true
+        isFocusableInTouchMode = true
+    }
+
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
+        val ch = event.unicodeChar
+        if (state.editingText == null && ch != 0 && !Character.isISOControl(ch) && !event.isCtrlPressed && !event.isAltPressed) {
+            val target = state.selectedElements.singleOrNull()?.takeIf { it.type in ElementType.shapes || it.isLinear }
+            if (target != null) {
+                val bound = target.boundElements.orEmpty().firstOrNull { it.type == "text" }?.let { state.scene.byId(it.id) }?.takeUnless { it.isDeleted }
+                if (bound != null) onEditText(bound.copy(originalText = bound.originalText + String(Character.toChars(ch))))
+                else newTextIn(target)?.let { t -> onEditText(t.copy(text = String(Character.toChars(ch)), originalText = String(Character.toChars(ch)))) }
+                return true
+            }
+        }
+        return super.onKeyDown(keyCode, event)
     }
 
     fun redraw() = layer.invalidate()
@@ -100,6 +118,10 @@ class CanvasView(context: Context, private val state: EditorState, private val r
     private var mode = Mode.None
     private var gesture: ToolGesture? = null
     private var lastHover = 0L
+    private var lastButtonPress = 0L
+
+    /** Double press of the pen's button while hovering undoes. */
+    var penDoubleUndo = true
     private var hoverPoint: Vec? = null
     private var downTime = 0L
     private var maxPointers = 0
@@ -114,6 +136,14 @@ class CanvasView(context: Context, private val state: EditorState, private val r
             when (event.actionMasked) {
                 MotionEvent.ACTION_HOVER_ENTER, MotionEvent.ACTION_HOVER_MOVE -> hoverPoint = state.toScene(event.x, event.y)
                 MotionEvent.ACTION_HOVER_EXIT -> hoverPoint = null
+                MotionEvent.ACTION_BUTTON_PRESS -> if (event.actionButton == MotionEvent.BUTTON_STYLUS_PRIMARY && penDoubleUndo) {
+                    // Two presses of the pen's button in the air undo, without reaching for the screen
+                    val now = SystemClock.uptimeMillis()
+                    if (now - lastButtonPress < 450) {
+                        lastButtonPress = 0L
+                        if (state.canUndo) { state.undo(); tick() }
+                    } else lastButtonPress = now
+                }
             }
             layer.invalidate()
             return true
@@ -148,15 +178,29 @@ class CanvasView(context: Context, private val state: EditorState, private val r
                 val stylus = isStylus(ev, 0)
                 if (stylus) markStylus()
                 val palm = !stylus && SystemClock.uptimeMillis() - lastHover < 400
+                if (!palm) requestFocus()
+                val quick = if (palm || state.editingText != null) null else quickCreateAt(state.toScene(ev.x, ev.y))
+                if (quick != null) {
+                    mode = Mode.Tool
+                    isStylusGesture = stylus
+                    gesture = QuickCreateGesture(quick).also { it.down(ev) }
+                    fingerTap = null
+                    return true
+                }
                 mode = when {
                     stylus -> Mode.Tool
                     palm -> Mode.Ignore
                     fingersDraw -> Mode.Tool
-                    // With a pen around, a finger still selects and moves what it touches
-                    state.tool == Tool.Select && fingerHitsSomething(ev) -> Mode.Tool
+                    // With a pen around, a finger grabs the selection (its body or its handles) in any tool
+                    fingerGrabsSelection(ev) -> Mode.Tool
                     else -> Mode.Navigate
                 }
-                if (mode == Mode.Tool) startTool(ev, stylus) else if (mode == Mode.Navigate) startNavigate(ev)
+                fingerTap = if (!stylus && mode == Mode.Navigate) topElementAt(state.toScene(ev.x, ev.y)) ?: NoElement else null
+                when {
+                    mode == Mode.Tool && !stylus && !fingersDraw -> { isStylusGesture = false; gesture = SelectGesture(forceLasso = false, finger = true).also { it.down(ev) } }
+                    mode == Mode.Tool -> startTool(ev, stylus)
+                    mode == Mode.Navigate -> startNavigate(ev)
+                }
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
                 maxPointers = max(maxPointers, ev.pointerCount)
@@ -197,6 +241,9 @@ class CanvasView(context: Context, private val state: EditorState, private val r
                         val quick = ev.eventTime - downTime < 300 && !movedFar
                         if (quick && maxPointers == 2) { state.undo(); tick() }
                         if (quick && maxPointers == 3) { state.redo(); tick() }
+                        // A finger tap selects what it touched, or clears the selection on empty canvas
+                        val tapped = fingerTap
+                        if (quick && maxPointers == 1 && tapped != null && state.editingText == null) fingerSelect(tapped)
                     }
                     else -> {}
                 }
@@ -215,9 +262,36 @@ class CanvasView(context: Context, private val state: EditorState, private val r
         if (haptics) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
     }
 
-    private fun fingerHitsSomething(ev: MotionEvent): Boolean {
+    /** Marker for a finger tap on empty canvas. */
+    private val NoElement = Element(id = "", type = ElementType.RECTANGLE)
+    private var fingerTap: Element? = null
+
+    /** A finger on a selected element or one of its handles moves or reshapes it. */
+    private fun fingerGrabsSelection(ev: MotionEvent): Boolean {
+        if (state.selection.isEmpty() || state.editingText != null) return false
         val p = state.toScene(ev.x, ev.y)
-        return selectionHandleAt(p) != null || topElementAt(p) != null
+        if (selectionHandleAt(p) != null) return true
+        val hit = topElementAt(p) ?: return false
+        return hit.id in state.selection && !hit.locked
+    }
+
+    private fun fingerSelect(hit: Element) {
+        if (hit === NoElement) {
+            if (state.selection.isNotEmpty()) { state.selection = emptySet(); layer.invalidate() }
+            return
+        }
+        val now = SystemClock.uptimeMillis()
+        if (lastTapId == hit.id && now - lastTap < 400) {
+            // Double tap: write in it
+            lastTapId = null
+            if (hit.isText) onEditText(hit) else if (hit.type in ElementType.shapes || hit.isLinear) writeIn(hit)
+        } else {
+            lastTapId = hit.id
+            lastTap = now
+            state.selection = withGroup(hit)
+            tick()
+        }
+        layer.invalidate()
     }
 
     // ------------------------------------------------------------------ navigation
@@ -311,9 +385,17 @@ class CanvasView(context: Context, private val state: EditorState, private val r
             else -> state.tool
         }
         if (state.editingText != null) return
+        // The selection's handles work with any tool, so a new shape can be resized right away
+        if (tool != Tool.Select && tool != Tool.Eraser && state.selection.isNotEmpty()) {
+            if (selectionHandleAt(state.toScene(ev.x, ev.y)) != null) {
+                gesture = SelectGesture(forceLasso = false).also { it.down(ev) }
+                return
+            }
+            state.selection = emptySet()
+        }
         gesture = when (tool) {
             Tool.Pen -> PenGesture()
-            Tool.Eraser -> EraserGesture()
+            Tool.Eraser -> if (state.eraserLasso && !eraserTip && !button) EraserLassoGesture() else EraserGesture()
             Tool.Select -> SelectGesture(forceLasso = button)
             Tool.Shapes -> ShapeGesture()
             Tool.Arrow -> ArrowGesture()
@@ -410,6 +492,14 @@ class CanvasView(context: Context, private val state: EditorState, private val r
                     added = base.applyTo(Element(id = Element.newId(), type = result.kind.type, x = b.minX, y = b.minY, width = b.width, height = b.height))
                     elements = elements + added
                 }
+                is ShapeRecognizer.Polygon -> {
+                    // Excalidraw draws a line whose last point meets the first as a closed shape
+                    val ring = result.corners + result.corners.first()
+                    val line = base.applyTo(Element(id = Element.newId(), type = ElementType.LINE, x = ring[0].x, y = ring[0].y, points = listOf(Vec(0.0, 0.0), Vec(0.0, 0.0))))
+                        .copy(startArrowhead = null, endArrowhead = null, roundness = null)
+                    added = EditorState.withAbsolutePoints(line, ring)
+                    elements = elements + added
+                }
                 is ShapeRecognizer.Line -> {
                     val startTarget = state.bindableAt(result.start)
                     val endTarget = state.bindableAt(result.end, exclude = startTarget?.id)
@@ -451,15 +541,14 @@ class CanvasView(context: Context, private val state: EditorState, private val r
         postTranslate((-state.scrollX).toFloat(), (-state.scrollY).toFloat())
     }
 
-    private val pendingRemoval = HashSet<InProgressStrokeId>()
-
     private fun commitStrokes(strokes: Map<InProgressStrokeId, Stroke>) {
         val added = ArrayList<Element>()
         for ((_, stroke) in strokes) toFreedraw(stroke)?.let(added::add)
         if (added.isNotEmpty()) state.commit(state.scene.elements + added)
-        // Keep the wet ink until the scene has drawn the same stroke, so nothing flickers
-        pendingRemoval.addAll(strokes.keys)
+        // Swap the wet ink for the saved stroke in the same frame. Waiting a frame left Ink's own
+        // rendering of the finished stroke on screen for an instant, which could show a stray line.
         layer.invalidate()
+        ink.removeFinishedStrokes(strokes.keys)
     }
 
     private fun toFreedraw(stroke: Stroke): Element? {
@@ -492,6 +581,41 @@ class CanvasView(context: Context, private val state: EditorState, private val r
 
     private val erasing = LinkedHashSet<String>()
     private val eraserTrail = ArrayList<Vec>()
+
+    /** Draw a loop around strokes to erase them all at once. */
+    private inner class EraserLassoGesture : ToolGesture() {
+        private val path = ArrayList<Vec>()
+
+        override fun down(ev: MotionEvent) { path.clear(); path.add(scenePoint(ev)) }
+
+        override fun move(ev: MotionEvent) {
+            for (h in 0 until ev.historySize) path.add(state.toScene(ev.getHistoricalX(h), ev.getHistoricalY(h)))
+            path.add(scenePoint(ev))
+            erasing.clear()
+            if (path.size > 3) for (e in state.scene.elements) {
+                if (!e.isDeleted && !e.locked && e.containerId == null && insideLasso(e, path)) erasing.add(e.id)
+            }
+            layer.invalidate()
+        }
+
+        override fun up(ev: MotionEvent) {
+            if (erasing.isNotEmpty()) { state.delete(erasing.toSet()); tick() }
+            erasing.clear(); path.clear()
+        }
+
+        override fun cancel(ev: MotionEvent) { erasing.clear(); path.clear() }
+
+        override fun draw(canvas: Canvas) {
+            if (path.size < 2) return
+            val p = Path()
+            p.moveTo(state.toScreenX(path[0].x), state.toScreenY(path[0].y))
+            for (pt in path.drop(1)) p.lineTo(state.toScreenX(pt.x), state.toScreenY(pt.y))
+            overlayPaint.apply { style = Paint.Style.FILL; color = 0x18E03131; pathEffect = null }
+            canvas.drawPath(p, overlayPaint)
+            overlayPaint.apply { style = Paint.Style.STROKE; color = 0xCCE03131.toInt(); strokeWidth = 1.5f * density; pathEffect = DashPathEffect(floatArrayOf(6 * density, 5 * density), 0f) }
+            canvas.drawPath(p, overlayPaint)
+        }
+    }
 
     private inner class EraserGesture : ToolGesture() {
         private var last: Vec? = null
@@ -586,7 +710,15 @@ class CanvasView(context: Context, private val state: EditorState, private val r
         override fun up(ev: MotionEvent) {
             val e = element ?: return
             var final = e
-            if (e.width * state.zoom < 8 && e.height * state.zoom < 8) {
+            val tiny = e.width * state.zoom < 8 && e.height * state.zoom < 8
+            val under = if (tiny) topElementAt(start)?.takeIf { it.id != e.id } else null
+            if (under != null) {
+                state.setElements(state.scene.elements.filter { it.id != e.id })
+                state.end()
+                fingerSelect(under)
+                return
+            }
+            if (tiny) {
                 // A tap makes a shape of a pleasant default size
                 val w = if (state.shapeKind == ShapeKind.Rectangle) 140.0 else 120.0
                 val h = if (state.shapeKind == ShapeKind.Rectangle) 90.0 else 100.0
@@ -631,9 +763,13 @@ class CanvasView(context: Context, private val state: EditorState, private val r
             endTarget = state.bindableAt(end, exclude = startTarget?.id)
             if (endTarget == null) end = snapPoint(end)
             var s = start
-            endTarget?.let { end = state.snapToOutline(it, startTarget?.center() ?: s) }
-            startTarget?.let { s = state.snapToOutline(it, if (endTarget != null) endTarget!!.center() else end) }
-            val updated = EditorState.withAbsolutePoints(e, listOf(s, end))
+            val updated = if (e.elbowed) {
+                EditorState.withAbsolutePoints(e, state.elbowRoute(s, end, startTarget, endTarget))
+            } else {
+                endTarget?.let { end = state.snapToOutline(it, startTarget?.center() ?: s) }
+                startTarget?.let { s = state.snapToOutline(it, if (endTarget != null) endTarget!!.center() else end) }
+                EditorState.withAbsolutePoints(e, listOf(s, end))
+            }
             element = updated
             state.setElements(state.scene.elements.map { if (it.id == e.id) updated else it })
         }
@@ -643,6 +779,8 @@ class CanvasView(context: Context, private val state: EditorState, private val r
             if (hypot(e.width, e.height) * state.zoom < 10) {
                 state.setElements(state.scene.elements.filter { it.id != e.id })
                 state.end()
+                // A tap on something selects it; a second tap writes in it
+                topElementAt(start)?.let(::fingerSelect)
                 return
             }
             var elements = state.scene.elements
@@ -677,16 +815,7 @@ class CanvasView(context: Context, private val state: EditorState, private val r
         val s = state.style
         when {
             hit != null && hit.isText -> { onEditText(hit); return }
-            hit != null && hit.type in ElementType.shapes -> {
-                val bound = hit.boundElements.orEmpty().firstOrNull { it.type == "text" }?.let { b -> state.scene.byId(b.id) }
-                if (bound != null && !bound.isDeleted) { onEditText(bound); return }
-                val t = Element(
-                    id = Element.newId(), type = ElementType.TEXT, x = hit.center().x, y = hit.center().y,
-                    strokeColor = s.strokeColor, opacity = s.opacity, fontFamily = s.fontFamily, fontSize = s.fontSize,
-                    textAlign = "center", verticalAlign = "middle", containerId = hit.id, roughness = 0.0, strokeWidth = 2.0,
-                )
-                onEditText(t)
-            }
+            hit != null && (hit.type in ElementType.shapes || hit.isLinear) -> writeIn(hit)
             else -> {
                 val lineHeight = s.fontSize * 1.25
                 val t = Element(
@@ -699,12 +828,87 @@ class CanvasView(context: Context, private val state: EditorState, private val r
         }
     }
 
+    /** Opens the text of a shape or arrow (its label), creating it if there is none. */
+    fun writeIn(target: Element) {
+        val bound = target.boundElements.orEmpty().firstOrNull { it.type == "text" }?.let { b -> state.scene.byId(b.id) }
+        if (bound != null && !bound.isDeleted) { onEditText(bound); return }
+        newTextIn(target)?.let(onEditText)
+    }
+
+    /** "Text" in the selection bar: write in the selected shape or arrow. */
+    fun writeInSelection() {
+        val target = state.selectedElements.singleOrNull()?.takeIf { it.type in ElementType.shapes || it.isLinear } ?: return
+        writeIn(target)
+    }
+
+    private fun newTextIn(target: Element): Element? {
+        if (target.type !in ElementType.shapes && !target.isLinear) return null
+        val s = state.style
+        val at = if (target.isLinear) EditorState.labelAnchor(target) else target.center()
+        return Element(
+            id = Element.newId(), type = ElementType.TEXT, x = at.x, y = at.y,
+            strokeColor = if (target.isLinear) target.strokeColor else s.strokeColor, opacity = s.opacity, fontFamily = s.fontFamily,
+            fontSize = if (target.isLinear) min(s.fontSize, 16.0) else s.fontSize,
+            textAlign = "center", verticalAlign = "middle", containerId = target.id, roughness = 0.0, strokeWidth = 2.0,
+        )
+    }
+
+    // ---- quick create: the next shape of a flowchart, joined by an arrow ----
+
+    private enum class Side(val dx: Int, val dy: Int) { Right(1, 0), Bottom(0, 1), Left(-1, 0), Top(0, -1) }
+
+    private fun quickSource(): Element? {
+        val e = state.selectedElements.singleOrNull() ?: return null
+        if (e.type !in ElementType.shapes || e.angle != 0.0 || e.locked || state.tool == Tool.Eraser) return null
+        return e
+    }
+
+    private fun quickButton(e: Element, side: Side): Vec {
+        val off = 30 * density / state.scale
+        return Vec(e.center().x + side.dx * (e.width / 2 + off), e.center().y + side.dy * (e.height / 2 + off))
+    }
+
+    private fun quickCreateAt(p: Vec): Side? {
+        val e = quickSource() ?: return null
+        val r = 16 * density / state.scale
+        return Side.entries.firstOrNull { dist(quickButton(e, it), p) < r }
+    }
+
+    private inner class QuickCreateGesture(private val side: Side) : ToolGesture() {
+        private var downAt = Vec(0.0, 0.0)
+        override fun down(ev: MotionEvent) { downAt = Vec(ev.x.toDouble(), ev.y.toDouble()) }
+        override fun move(ev: MotionEvent) {}
+        override fun up(ev: MotionEvent) {
+            if (hypot(ev.x - downAt.x, ev.y - downAt.y) > 24 * density) return
+            val src = quickSource() ?: return
+            val gap = 90.0
+            val nx = src.x + side.dx * (src.width + gap)
+            val ny = src.y + side.dy * (src.height + gap)
+            val copy = src.copy(id = Element.newId(), x = nx, y = ny, boundElements = null, seed = Element.newSeed(), version = 1, groupIds = emptyList())
+            val from = src.center()
+            val to = copy.center()
+            val s = state.snapToOutline(src, to)
+            val t = state.snapToOutline(copy, from)
+            val arrowStyle = state.style.copy(strokeColor = src.strokeColor)
+            var arrow = arrowStyle.applyTo(Element(id = Element.newId(), type = ElementType.ARROW, x = s.x, y = s.y, points = listOf(Vec(0.0, 0.0), Vec(0.0, 0.0))))
+            if (arrow.endArrowhead == null) arrow = arrow.copy(endArrowhead = "arrow")
+            arrow = EditorState.withAbsolutePoints(arrow, listOf(s, t))
+            var elements = state.scene.elements + copy + arrow
+            elements = state.bind(elements, arrow.id, src.id, copy.id)
+            state.commit(elements, setOf(copy.id))
+            tick()
+            layer.invalidate()
+        }
+    }
+
     // ---- select: tap, move, lasso, resize, rotate, edit points ----
 
     private sealed interface Handle
     private data class Corner(val index: Int) : Handle
     private data object Rotation : Handle
     private data class PointHandle(val index: Int) : Handle
+    /** The middle of a segment of a line or arrow: dragging it adds a point there. */
+    private data class MidHandle(val segment: Int) : Handle
 
     /** The selection frame: an unrotated box in its own frame, its rotation and center. */
     private data class Frame(val box: Bounds, val angle: Double) {
@@ -730,6 +934,7 @@ class CanvasView(context: Context, private val state: EditorState, private val r
     private fun selectionHandleAt(p: Vec): Handle? {
         singleLinear()?.let { e ->
             e.points.forEachIndexed { i, pt -> if (dist(rotate(Vec(e.x + pt.x, e.y + pt.y), e.center(), e.angle), p) < handleRadius * 1.4) return PointHandle(i) }
+            if (!e.elbowed) midpoints(e).forEachIndexed { i, m -> if (dist(m, p) < handleRadius * 1.2) return MidHandle(i) }
             return null
         }
         val f = selectionFrame() ?: return null
@@ -739,8 +944,14 @@ class CanvasView(context: Context, private val state: EditorState, private val r
         return null
     }
 
-    private fun topElementAt(p: Vec): Element? {
-        val tolerance = 10.0 / state.zoom
+    /** Middles of each segment of a line or arrow, where a new point can be pulled out (only when long enough). */
+    private fun midpoints(e: Element): List<Vec> {
+        val pts = e.points.map { rotate(Vec(e.x + it.x, e.y + it.y), e.center(), e.angle) }
+        return (1 until pts.size).map { i -> Vec((pts[i - 1].x + pts[i].x) / 2, (pts[i - 1].y + pts[i].y) / 2) }
+            .mapIndexed { i, m -> if (dist(pts[i], pts[i + 1]) * state.zoom > 60) m else Vec(Double.NaN, Double.NaN) }
+    }
+
+    private fun topElementAt(p: Vec, tolerance: Double = 10.0 / state.zoom): Element? {
         val hit = state.scene.elements.asReversed().firstOrNull { !it.isDeleted && hitTest(it, p, tolerance) } ?: return null
         return hit.containerId?.let { state.scene.byId(it) } ?: hit
     }
@@ -754,7 +965,8 @@ class CanvasView(context: Context, private val state: EditorState, private val r
     private var lastTap = 0L
     private var lastTapId: String? = null
 
-    private inner class SelectGesture(private val forceLasso: Boolean) : ToolGesture() {
+    private inner class SelectGesture(private val forceLasso: Boolean, private val finger: Boolean = false) : ToolGesture() {
+        private val brush = !forceLasso && !finger && state.selectMode == SelectMode.Brush
         private var start = Vec(0.0, 0.0)
         private var origin: List<Element> = emptyList()
         private var kind = 0 // 1 move, 2 lasso, 3 corner, 4 rotate, 5 point
@@ -770,6 +982,17 @@ class CanvasView(context: Context, private val state: EditorState, private val r
             frame = selectionFrame()
             val h = handle
             when {
+                h is MidHandle -> {
+                    // Pull a new point out of the segment's middle, then drag it like any point
+                    val e = state.selectedElements.single()
+                    val abs = e.points.map { Vec(e.x + it.x, e.y + it.y) }.toMutableList()
+                    abs.add(h.segment + 1, rotate(start, e.center(), -e.angle))
+                    state.begin()
+                    state.setElements(state.scene.elements.map { if (it.id == e.id) EditorState.withAbsolutePoints(e, abs) else it })
+                    origin = state.scene.elements
+                    handle = PointHandle(h.segment + 1)
+                    kind = 5
+                }
                 h is PointHandle -> { kind = 5; state.begin() }
                 h is Corner -> { kind = 3; state.begin() }
                 h == Rotation -> { kind = 4; state.begin() }
@@ -780,6 +1003,11 @@ class CanvasView(context: Context, private val state: EditorState, private val r
                         if (hit.id !in state.selection) state.selection = withGroup(hit)
                         kind = 1
                         state.begin()
+                    } else if (brush) {
+                        kind = 6
+                        state.selection = emptySet()
+                        lasso = arrayListOf(start)
+                        brushAt(start)
                     } else {
                         kind = 2
                         lasso = arrayListOf(start)
@@ -797,18 +1025,27 @@ class CanvasView(context: Context, private val state: EditorState, private val r
                 1 -> {
                     var dx = p.x - start.x
                     var dy = p.y - start.y
+                    guides = emptyList()
                     if (state.snapToGrid) {
                         // The selection's corner lands on the grid
                         origin.filter { it.id in state.selection }.map { rotatedBounds(it) }.reduceOrNull { a, b -> a.union(b) }?.let { b ->
                             dx = snap(b.minX + dx, GRID) - b.minX
                             dy = snap(b.minY + dy, GRID) - b.minY
                         }
+                    } else {
+                        val snapped = smartGuides(dx, dy)
+                        dx = snapped.first; dy = snapped.second
                     }
                     state.moveFrom(origin, state.selection, dx, dy)
                 }
                 2 -> {
                     for (h in 0 until ev.historySize) lasso?.add(state.toScene(ev.getHistoricalX(h), ev.getHistoricalY(h)))
                     lasso?.add(p)
+                }
+                6 -> {
+                    for (h in 0 until ev.historySize) state.toScene(ev.getHistoricalX(h), ev.getHistoricalY(h)).let { lasso?.add(it); brushAt(it) }
+                    lasso?.add(p)
+                    brushAt(p)
                 }
                 3 -> resize(p)
                 4 -> rotateTo(p)
@@ -817,8 +1054,63 @@ class CanvasView(context: Context, private val state: EditorState, private val r
             layer.invalidate()
         }
 
-        private fun resize(p: Vec) {
+        /** Guide lines shown while moving (scene coordinates: x1, y1, x2, y2). */
+        private var guides: List<DoubleArray> = emptyList()
+        private var guideTargets: List<Bounds>? = null
+
+        /**
+         * Smart guides: when an edge or the center of what moves comes close to one of another
+         * element's, it snaps there and a line shows the alignment.
+         */
+        private fun smartGuides(dx0: Double, dy0: Double): Pair<Double, Double> {
+            val moving = origin.filter { it.id in state.selection }.map { rotatedBounds(it) }.reduceOrNull { a, b -> a.union(b) } ?: return dx0 to dy0
+            val ids = state.selection + state.scene.elements.filter { it.containerId in state.selection }.map { it.id }
+            val view = Bounds(-state.scrollX, -state.scrollY, width / state.scale - state.scrollX, height / state.scale - state.scrollY)
+            val targets = guideTargets ?: origin.filter { !it.isDeleted && it.id !in ids && it.containerId == null && !(it.isLinear && it.startBinding != null) }
+                .map { rotatedBounds(it) }.filter { it.intersects(view) }.take(300).also { guideTargets = it }
+            val threshold = 6.0 / state.zoom
+            val b = Bounds(moving.minX + dx0, moving.minY + dy0, moving.maxX + dx0, moving.maxY + dy0)
+            fun best(mine: List<Double>, theirs: (Bounds) -> List<Double>): Pair<Double, Double>? {
+                var bestD = threshold
+                var result: Pair<Double, Double>? = null
+                for (t in targets) for (v in theirs(t)) for (m in mine) {
+                    val d = kotlin.math.abs(v - m)
+                    if (d < bestD) { bestD = d; result = (v - m) to v }
+                }
+                return result
+            }
+            val sx = best(listOf(b.minX, b.center.x, b.maxX)) { listOf(it.minX, it.center.x, it.maxX) }
+            val sy = best(listOf(b.minY, b.center.y, b.maxY)) { listOf(it.minY, it.center.y, it.maxY) }
+            val dx = dx0 + (sx?.first ?: 0.0)
+            val dy = dy0 + (sy?.first ?: 0.0)
+            val nb = Bounds(moving.minX + dx, moving.minY + dy, moving.maxX + dx, moving.maxY + dy)
+            val lines = ArrayList<DoubleArray>()
+            sx?.let { (_, x) ->
+                val related = targets.filter { t -> listOf(t.minX, t.center.x, t.maxX).any { kotlin.math.abs(it - x) < 0.5 } }
+                val top = (related.map { it.minY } + nb.minY).min(); val bottom = (related.map { it.maxY } + nb.maxY).max()
+                lines.add(doubleArrayOf(x, top, x, bottom))
+            }
+            sy?.let { (_, y) ->
+                val related = targets.filter { t -> listOf(t.minY, t.center.y, t.maxY).any { kotlin.math.abs(it - y) < 0.5 } }
+                val left = (related.map { it.minX } + nb.minX).min(); val right = (related.map { it.maxX } + nb.maxX).max()
+                lines.add(doubleArrayOf(left, y, right, y))
+            }
+            guides = lines
+            return dx to dy
+        }
+
+        /** Brush selection: whatever the pen passes over joins the selection. */
+        private fun brushAt(p: Vec) {
+            val hit = topElementAt(p, 14.0 / state.zoom) ?: return
+            if (hit.locked || hit.id in state.selection) return
+            state.selection = state.selection + withGroup(hit)
+            tick()
+        }
+
+        private fun resize(raw: Vec) {
             val f = frame ?: return
+            // With the magnet on, the dragged corner lands on the grid (unrotated frames)
+            val p = if (state.snapToGrid && f.angle == 0.0) snapPoint(raw) else raw
             val corner = (handle as Corner).index
             val opposite = (corner + 2) % 4
             val sel = origin.filter { it.id in state.selection }
@@ -858,21 +1150,39 @@ class CanvasView(context: Context, private val state: EditorState, private val r
             val target = f.angle + delta
             val step = Math.PI / 12
             val snapped = Math.round(target / step) * step
-            if (abs(snapped - target) < Math.toRadians(4.0)) delta = snapped - f.angle
+            if (state.snapToGrid || abs(snapped - target) < Math.toRadians(4.0)) delta = snapped - f.angle
             state.rotateFrom(origin, state.selection, c, delta)
         }
 
         private fun movePoint(p: Vec) {
             val e = origin.firstOrNull { it.id in state.selection } ?: return
             val index = (handle as PointHandle).index
-            val local = rotate(p, e.center(), -e.angle)
+            val local = rotate(snapPoint(p), e.center(), -e.angle)
             val abs = e.points.map { Vec(e.x + it.x, e.y + it.y) }.toMutableList()
             abs[index] = local
+            if (e.elbowed) {
+                if (index != 0 && index != abs.lastIndex) return
+                val target = state.bindableAt(p, exclude = e.id)
+                pointTarget = target
+                val byId = state.scene.elements.associateBy { it.id }
+                val st = if (index == 0) target else e.startBinding?.elementId?.let { byId[it] }
+                val et = if (index == abs.lastIndex) target else e.endBinding?.elementId?.let { byId[it] }
+                var routed = EditorState.withAbsolutePoints(e, state.elbowRoute(abs.first(), abs.last(), st, et))
+                routed = routed.copy(
+                    startBinding = if (index == 0) null else routed.startBinding,
+                    endBinding = if (index == abs.lastIndex) null else routed.endBinding,
+                )
+                var elements = state.scene.elements.map { if (it.id == e.id) routed else it }
+                elements = state.bind(elements, e.id, st?.id, et?.id)
+                state.setElements(elements)
+                return
+            }
             var updated = EditorState.withAbsolutePoints(e, abs)
             val isEnd = index == 0 || index == abs.lastIndex
             var elements = state.scene.elements.map { if (it.id == e.id) updated else it }
             if (isEnd && e.angle == 0.0) {
                 val target = state.bindableAt(p, exclude = e.id)
+                pointTarget = target
                 if (target != null) {
                     val other = if (index == 0) abs[1] else abs[abs.size - 2]
                     abs[index] = state.snapToOutline(target, other)
@@ -901,10 +1211,18 @@ class CanvasView(context: Context, private val state: EditorState, private val r
                     if (!moved || path.size < 3) {
                         state.selection = emptySet()
                     } else {
-                        val inside = state.scene.elements.filter { !it.isDeleted && it.containerId == null && insideLasso(it, path) }
+                        val touch = state.selectMode == SelectMode.Touch && !forceLasso
+                        val inside = state.scene.elements.filter {
+                            !it.isDeleted && it.containerId == null && !it.locked &&
+                                if (touch) touchesLasso(it, path, 4.0 / state.zoom) else insideLasso(it, path)
+                        }
                         state.selection = inside.flatMap { withGroup(it) }.toSet()
                         if (inside.isNotEmpty()) tick()
                     }
+                }
+                6 -> {
+                    lasso = null
+                    if (state.selection.isNotEmpty()) tick()
                 }
             }
             layer.invalidate()
@@ -916,7 +1234,7 @@ class CanvasView(context: Context, private val state: EditorState, private val r
             // Second tap on the same element: edit its text
             if (lastTapId == hit.id && now - lastTap < 400) {
                 if (hit.isText) onEditText(hit)
-                else if (hit.type in ElementType.shapes) startTextAt(hit.center())
+                else if (hit.type in ElementType.shapes || hit.isLinear) writeIn(hit)
                 lastTapId = null
             } else {
                 lastTapId = hit.id
@@ -925,17 +1243,32 @@ class CanvasView(context: Context, private val state: EditorState, private val r
             }
         }
 
+        private var pointTarget: Element? = null
+
         override fun cancel(ev: MotionEvent) {
             lasso = null
-            if (kind != 2) { state.setElements(origin); state.end() }
+            if (kind != 2 && kind != 6) { state.setElements(origin); state.end() }
         }
 
         override fun draw(canvas: Canvas) {
+            if (kind == 5) pointTarget?.let { drawOutline(canvas, it, accentColor, 2.5f) }
+            if (kind == 1 && moved) for (g in guides) {
+                overlayPaint.apply { style = Paint.Style.STROKE; color = 0xFFE03131.toInt(); strokeWidth = 1f * density; pathEffect = DashPathEffect(floatArrayOf(4 * density, 4 * density), 0f) }
+                canvas.drawLine(state.toScreenX(g[0]), state.toScreenY(g[1]), state.toScreenX(g[2]), state.toScreenY(g[3]), overlayPaint)
+            }
             val path = lasso ?: return
             if (path.size < 2) return
             val p = Path()
             p.moveTo(state.toScreenX(path[0].x), state.toScreenY(path[0].y))
             for (pt in path.drop(1)) p.lineTo(state.toScreenX(pt.x), state.toScreenY(pt.y))
+            if (kind == 6) {
+                overlayPaint.apply {
+                    style = Paint.Style.STROKE; color = (accentColor and 0xFFFFFF) or 0x40000000; strokeWidth = 28f * density
+                    strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND; pathEffect = null
+                }
+                canvas.drawPath(p, overlayPaint)
+                return
+            }
             overlayPaint.apply { style = Paint.Style.FILL; color = (accentColor and 0xFFFFFF) or 0x18000000; pathEffect = null }
             canvas.drawPath(p, overlayPaint)
             overlayPaint.apply { style = Paint.Style.STROKE; color = accentColor; strokeWidth = 1.5f * density; pathEffect = DashPathEffect(floatArrayOf(6 * density, 5 * density), 0f) }
@@ -958,19 +1291,118 @@ class CanvasView(context: Context, private val state: EditorState, private val r
         canvas.restore()
     }
 
+    private val sceneCache = SceneCache()
+
+    /**
+     * For big drawings: everything that is not changing is drawn once into a bitmap, which then
+     * just slides and scales while the canvas moves. What a gesture is changing is drawn live on
+     * top until the gesture ends, then the bitmap is redrawn with it.
+     */
+    private inner class SceneCache {
+        private var bitmap: android.graphics.Bitmap? = null
+        private var scale = 0.0
+        private var originX = 0.0
+        private var originY = 0.0
+        private var instances: Map<String, Element> = emptyMap()
+        private var live: Set<String> = emptySet()
+        private var labelBg = 0
+        private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+
+        fun draw(canvas: Canvas, scene: dev.martinvergara.pizarra.scene.Scene, skip: Set<String>, dimmed: Set<String>): Boolean {
+            val elements = scene.elements
+            if (elements.size < CACHE_MIN_ELEMENTS || width == 0 || height == 0) { release(); return false }
+            val changed = HashSet<String>()
+            for (e in elements) if (instances[e.id] !== e) changed.add(e.id)
+            if (instances.size != elements.size - changed.count { it !in instances }) {
+                val now = elements.mapTo(HashSet()) { it.id }
+                for (id in instances.keys) if (id !in now) changed.add(id)
+            }
+            val forced = skip + dimmed
+            val wantLive = if (gesture != null) live + changed + forced else forced
+            val pinching = mode == Mode.Navigate && navCount > 1
+            val scaleOk = state.scale == scale || (pinching && scale > 0 && state.scale / scale in 0.5..2.0)
+            val b = bitmap
+            val m = CACHE_MARGIN * density
+            val covered = b != null && run {
+                val left = -state.scrollX; val top = -state.scrollY
+                val right = width / state.scale - state.scrollX; val bottom = height / state.scale - state.scrollY
+                left >= originX && top >= originY && right <= originX + b.width / scale && bottom <= originY + b.height / scale
+            }
+            val valid = b != null && covered && scaleOk && labelBg == renderer.labelBackground && wantLive == live && live.containsAll(changed)
+            if (!valid) rebuild(scene, wantLive, m)
+            val bmp = bitmap ?: return false
+            canvas.save()
+            canvas.translate(((originX + state.scrollX) * state.scale).toFloat(), ((originY + state.scrollY) * state.scale).toFloat())
+            val k = (state.scale / scale).toFloat()
+            if (k != 1f) canvas.scale(k, k)
+            canvas.drawBitmap(bmp, 0f, 0f, paint)
+            canvas.restore()
+            if (live.isNotEmpty()) {
+                canvas.save()
+                canvas.scale(state.scale.toFloat(), state.scale.toFloat())
+                canvas.translate(state.scrollX.toFloat(), state.scrollY.toFloat())
+                val byId = if (elements.any { it.containerId != null }) elements.associateBy { it.id } else emptyMap()
+                for (e in elements) {
+                    if (e.isDeleted || e.id !in live || e.id in skip) continue
+                    renderer.drawElement(canvas, e, if (e.id in dimmed) 0.3f else 1f, e.containerId?.let { byId[it] })
+                }
+                canvas.restore()
+            }
+            return true
+        }
+
+        private fun rebuild(scene: dev.martinvergara.pizarra.scene.Scene, wantLive: Set<String>, margin: Float) {
+            val w = (width + 2 * margin).toInt()
+            val h = (height + 2 * margin).toInt()
+            val bmp = bitmap?.takeIf { it.width == w && it.height == h }
+                ?: android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888).also { bitmap?.recycle(); bitmap = it }
+            bmp.eraseColor(0)
+            scale = state.scale
+            originX = -state.scrollX - margin / scale
+            originY = -state.scrollY - margin / scale
+            val c = Canvas(bmp)
+            c.scale(scale.toFloat(), scale.toFloat())
+            c.translate((-originX).toFloat(), (-originY).toFloat())
+            val area = RectF(originX.toFloat(), originY.toFloat(), (originX + w / scale).toFloat(), (originY + h / scale).toFloat())
+            renderer.draw(c, scene, area, skip = wantLive)
+            instances = scene.elements.associateBy { it.id }
+            live = wantLive
+            labelBg = renderer.labelBackground
+        }
+
+        fun release() {
+            if (bitmap == null) return
+            bitmap?.recycle()
+            bitmap = null
+            instances = emptyMap()
+            live = emptySet()
+            scale = 0.0
+        }
+    }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        sceneCache.release()
+    }
+
     private inner class SceneLayer(context: Context) : View(context) {
         override fun onDraw(canvas: Canvas) {
             val bg = backgroundColorOverride ?: renderer.background(state.scene)
             canvas.drawColor(bg)
+            renderer.labelBackground = bg
             if (showGrid) drawGrid(canvas, bg)
 
             val scene = state.scene
             val editing = state.editingText
+            val skip = setOfNotNull(editing?.id)
+            val cached = sceneCache.draw(canvas, scene, skip, erasing)
             canvas.save()
             canvas.scale(state.scale.toFloat(), state.scale.toFloat())
             canvas.translate(state.scrollX.toFloat(), state.scrollY.toFloat())
-            val visible = RectF((-state.scrollX).toFloat(), (-state.scrollY).toFloat(), (width / state.scale - state.scrollX).toFloat(), (height / state.scale - state.scrollY).toFloat())
-            renderer.draw(canvas, scene, visible, skip = setOfNotNull(editing?.id), dimmed = erasing)
+            if (!cached) {
+                val visible = RectF((-state.scrollX).toFloat(), (-state.scrollY).toFloat(), (width / state.scale - state.scrollX).toFloat(), (height / state.scale - state.scrollY).toFloat())
+                renderer.draw(canvas, scene, visible, skip = skip, dimmed = erasing)
+            }
             if (editing != null && editing.text.isNotEmpty()) renderer.drawElement(canvas, editing, 1f, editing.containerId?.let { scene.byId(it) })
             canvas.restore()
 
@@ -982,12 +1414,6 @@ class CanvasView(context: Context, private val state: EditorState, private val r
                 canvas.drawText(text, 16 * density, rootWindowInsets?.systemWindowInsetTop?.plus(20 * density) ?: (48 * density), overlayPaint)
             }
             renderer.trim(scene)
-
-            if (pendingRemoval.isNotEmpty()) {
-                val ids = pendingRemoval.toSet()
-                pendingRemoval.clear()
-                postOnAnimation { ink.removeFinishedStrokes(ids) }
-            }
         }
 
         private fun drawGrid(canvas: Canvas, bg: Int) {
@@ -1027,6 +1453,12 @@ class CanvasView(context: Context, private val state: EditorState, private val r
                     val w = rotate(Vec(linear.x + pt.x, linear.y + pt.y), linear.center(), linear.angle)
                     handle(state.toScreenX(w.x), state.toScreenY(w.y))
                 }
+                // Faint dots in each segment's middle: pull one to bend the line there
+                if (!linear.elbowed) for (m in midpoints(linear)) {
+                    if (m.x.isNaN()) continue
+                    handlePaint.style = Paint.Style.FILL; handlePaint.color = (accentColor and 0xFFFFFF) or 0x66000000
+                    canvas.drawCircle(state.toScreenX(m.x), state.toScreenY(m.y), hr * 0.7f, handlePaint)
+                }
                 return
             }
             if (sel.size > 1) for (e in sel) drawOutline(canvas, e, (accentColor and 0xFFFFFF) or 0x55000000, 1f)
@@ -1047,6 +1479,21 @@ class CanvasView(context: Context, private val state: EditorState, private val r
             canvas.drawLine(state.toScreenX(topMid.x), state.toScreenY(topMid.y), state.toScreenX(rot.x), state.toScreenY(rot.y), overlayPaint)
             for (c in corners) handle(c[0], c[1])
             handle(state.toScreenX(rot.x), state.toScreenY(rot.y))
+            quickSource()?.let { src ->
+                // Small arrows on each side: tap one to add the next shape there, already joined
+                for (side in Side.entries) {
+                    val b = quickButton(src, side)
+                    val x = state.toScreenX(b.x); val y = state.toScreenY(b.y)
+                    overlayPaint.apply { style = Paint.Style.FILL; color = (accentColor and 0xFFFFFF) or 0x26000000; pathEffect = null }
+                    canvas.drawCircle(x, y, 11 * density, overlayPaint)
+                    overlayPaint.apply { style = Paint.Style.STROKE; color = accentColor; strokeWidth = 2f * density; strokeCap = Paint.Cap.ROUND }
+                    val l = 5 * density
+                    val ax = side.dx * l; val ay = side.dy * l
+                    canvas.drawLine(x - ax, y - ay, x + ax, y + ay, overlayPaint)
+                    canvas.drawLine(x + ax, y + ay, x + ax * 0.2f - ay * 0.8f, y + ay * 0.2f + ax * 0.8f, overlayPaint)
+                    canvas.drawLine(x + ax, y + ay, x + ax * 0.2f + ay * 0.8f, y + ay * 0.2f - ax * 0.8f, overlayPaint)
+                }
+            }
         }
 
         private fun drawHover(canvas: Canvas) {
@@ -1064,7 +1511,8 @@ class CanvasView(context: Context, private val state: EditorState, private val r
                 }
                 Tool.Eraser -> {
                     overlayPaint.apply { style = Paint.Style.STROKE; color = 0x99888888.toInt(); strokeWidth = 1.5f * density }
-                    canvas.drawCircle(x, y, (8 * state.zoom * density / state.zoom).toFloat() * 1.0f + 6 * density, overlayPaint)
+                    // The same size the eraser really erases (8 dp around the tip)
+                    if (state.eraserLasso) canvas.drawCircle(x, y, 3 * density, overlayPaint) else canvas.drawCircle(x, y, 8 * density, overlayPaint)
                 }
                 else -> {
                     overlayPaint.apply { style = Paint.Style.FILL; color = (accentColor and 0xFFFFFF) or 0x55000000 }
@@ -1081,6 +1529,12 @@ class CanvasView(context: Context, private val state: EditorState, private val r
 
     private companion object {
         const val GRID = 20.0
+
+        /** Drawings with at least this many elements use the bitmap cache. */
+        const val CACHE_MIN_ELEMENTS = 150
+
+        /** Extra drawn around the screen (dp), so short pans need no redraw. */
+        const val CACHE_MARGIN = 160f
         const val HOLD_MS = 550L
     }
 }

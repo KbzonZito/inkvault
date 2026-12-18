@@ -89,13 +89,17 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     document = withContext(Dispatchers.Default) { DrawingDocument.parse(text) }
                     knownModified = st.lastModified(uri)
                     val name = dev.martinvergara.pizarra.storage.ContentFiles.displayName(getApplication(), uri) ?: "Drawing"
-                    ref = DrawingRef(uri, name.removeSuffix(dev.martinvergara.pizarra.storage.DRAWING_EXTENSION), folderOf(uri), knownModified)
+                    settings.update { st -> st.copy(recent = (listOf(uri) + st.recent.filter { it != uri }).take(30)) }
+                    val (base, ext) = dev.martinvergara.pizarra.storage.splitDrawingName(name)
+                    ref = DrawingRef(uri, base, folderOf(uri), knownModified, ext = ext.ifEmpty { dev.martinvergara.pizarra.storage.MARKDOWN_EXTENSION })
                     title = ref!!.name
                 } else {
                     document = DrawingDocument.newDocument(compressed = s.compress)
-                    title = DrawingStore.newName()
+                    title = st.suggestedName()
                 }
                 val state = EditorState(document.scene, metrics)
+                ToolMemory.decode(settings.toolMemory())?.applyTo(state)
+                rememberTools(state)
                 restoreCamera(state, document.scene)
                 editor = state
                 loadImages(document.scene)
@@ -103,6 +107,14 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 loadError = e.message ?: e.javaClass.simpleName
             }
+        }
+    }
+
+    /** Saves the tools and their options whenever they change, for the next drawing or app start. */
+    @OptIn(FlowPreview::class)
+    private fun rememberTools(state: EditorState) {
+        viewModelScope.launch {
+            snapshotFlow { ToolMemory.of(state) }.drop(1).debounce(400).collect { settings.saveToolMemory(it.encode()) }
         }
     }
 
@@ -299,6 +311,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     override fun onCleared() {
         // Last chance to keep unsaved strokes
         save()
+        editor?.let { state -> val memory = ToolMemory.of(state).encode(); AppScope.scope.launch { settings.saveToolMemory(memory) } }
         super.onCleared()
     }
 }

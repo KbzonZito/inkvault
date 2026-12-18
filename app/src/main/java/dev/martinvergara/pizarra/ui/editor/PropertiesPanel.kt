@@ -1,6 +1,7 @@
 package dev.martinvergara.pizarra.ui.editor
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -50,6 +51,7 @@ import dev.martinvergara.pizarra.editor.EditorState
 import dev.martinvergara.pizarra.editor.LinearKind
 import dev.martinvergara.pizarra.editor.PenKind
 import dev.martinvergara.pizarra.editor.ShapeKind
+import dev.martinvergara.pizarra.editor.SelectMode
 import dev.martinvergara.pizarra.editor.Style
 import dev.martinvergara.pizarra.editor.Tool
 import dev.martinvergara.pizarra.render.Colors
@@ -98,9 +100,19 @@ fun PropertiesPanel(
         ) {
             if (selected.isEmpty() && state.tool == Tool.Eraser) {
                 Section(R.string.props_eraser) {
-                    Chip(stringResource(R.string.eraser_partial), state.eraserPartial) { state.eraserPartial = true }
-                    Chip(stringResource(R.string.eraser_whole), !state.eraserPartial) { state.eraserPartial = false }
+                    Chip(stringResource(R.string.eraser_partial), state.eraserPartial && !state.eraserLasso) { state.eraserPartial = true; state.eraserLasso = false }
+                    Chip(stringResource(R.string.eraser_whole), !state.eraserPartial && !state.eraserLasso) { state.eraserPartial = false; state.eraserLasso = false }
+                    Chip(stringResource(R.string.eraser_lasso), state.eraserLasso) { state.eraserLasso = true }
                 }
+                return@Column
+            }
+            if (selected.isEmpty() && state.tool == Tool.Select) {
+                Section(R.string.props_select) {
+                    Chip(stringResource(R.string.select_enclose), state.selectMode == SelectMode.Enclose) { state.selectMode = SelectMode.Enclose }
+                    Chip(stringResource(R.string.select_touch), state.selectMode == SelectMode.Touch) { state.selectMode = SelectMode.Touch }
+                    Chip(stringResource(R.string.select_brush), state.selectMode == SelectMode.Brush) { state.selectMode = SelectMode.Brush }
+                }
+                Text(stringResource(R.string.select_finger_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 return@Column
             }
             if (types.isEmpty()) {
@@ -179,7 +191,7 @@ fun PropertiesPanel(
                         Chip(stringResource(l), style.roughness == v) { update { s -> s.copy(roughness = v) } }
                     }
                 }
-                if (types.any { it == ElementType.RECTANGLE || it == ElementType.DIAMOND || it == ElementType.LINE || it == ElementType.ARROW }) {
+                if (types.any { it == ElementType.RECTANGLE || it == ElementType.DIAMOND || it == ElementType.LINE }) {
                     Section(R.string.props_edges) {
                         Chip(stringResource(R.string.edges_sharp), !style.rounded) { update { s -> s.copy(rounded = false) } }
                         Chip(stringResource(R.string.edges_round), style.rounded) { update { s -> s.copy(rounded = true) } }
@@ -187,6 +199,11 @@ fun PropertiesPanel(
                 }
             }
             if (hasArrow) {
+                Section(R.string.props_arrow_type) {
+                    Chip(stringResource(R.string.arrow_type_straight), !style.elbow && !style.rounded) { update { s -> s.copy(elbow = false, rounded = false) } }
+                    Chip(stringResource(R.string.arrow_type_curved), !style.elbow && style.rounded) { update { s -> s.copy(elbow = false, rounded = true) } }
+                    Chip(stringResource(R.string.arrow_type_elbow), style.elbow) { update { s -> s.copy(elbow = true) } }
+                }
                 Section(R.string.props_arrow_start) {
                     arrowheads.forEach { (v, l) -> Chip(stringResource(l), style.startArrowhead == v) { update { s -> s.copy(startArrowhead = v) } } }
                 }
@@ -273,7 +290,12 @@ private val arrowheads = listOf(
 private fun Section(title: Int, content: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(stringResource(title), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { content() }
+        // Wraps onto more lines instead of running past the panel's edge on narrow screens
+        androidx.compose.foundation.layout.FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) { content() }
     }
 }
 
@@ -293,17 +315,19 @@ private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
 
 @Composable
 private fun Swatch(css: String, selected: Boolean, onClick: () -> Unit) {
-    val scale by animateFloatAsState(if (selected) 1.12f else 1f, label = "swatch")
+    // The selected color shows a ring inside its circle, so nothing grows past the row
+    val ring by animateDpAsState(if (selected) 3.dp else 1.dp, label = "swatch")
     val transparent = css == "transparent"
     val color = Color(Colors.parse(css))
     val colorName = colorNames[css.lowercase()]?.let { stringResource(it) } ?: css
     Box(
         Modifier
             .size(36.dp)
-            .scale(scale)
+            .clip(CircleShape)
+            .border(ring, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, CircleShape)
+            .padding(if (selected) 5.dp else 0.dp)
             .clip(CircleShape)
             .background(if (transparent) MaterialTheme.colorScheme.surface else color)
-            .border(if (selected) 3.dp else 1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, CircleShape)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .semantics { contentDescription = colorName },
         contentAlignment = Alignment.Center,

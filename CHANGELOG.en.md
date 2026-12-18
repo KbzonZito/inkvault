@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+- Your Obsidian drawings saved as `.md` now show up: the app scans the whole vault and recognizes Excalidraw plugin files even when they don't end in `.excalidraw.md`. New drawings use the folder, name and extension set in the plugin.
+- Tools are remembered across drawings and restarts: pen, width, color, eraser type, shape and selection mode.
+- Tool panels close when you tap outside them, and color swatches no longer overflow the edge.
+- A new shape's handles work with any tool. With a finger, tap to select, drag a selection to move it, or drag the background to pan. New selection modes: surround, touch or brush. Resizing follows snap to grid.
+- Diagrams: write inside shapes and arrows with a double tap, the text button or the keyboard. Arrows carry centered labels. The arrows around a selected shape create the next one, already connected. Align and distribute several items.
+- Elbow arrows (horizontal and vertical only) that reroute when shapes move, red guides that help you line things up while moving, and recognition of triangles and other polygons when you hold the pen still.
+- Lasso eraser to erase what you draw around, double press of the S Pen button to undo (configurable), and a recently opened sort.
+- Faster: precompiled startup, smooth canvas in large drawings, and the stroke settles in the same frame when you lift the pen, with no flicker.
+
 ## [0.3.0] - 2026-12-16
 
 - Gallery: move drawings to another vault folder (or a new one), filter by folder with the chips at the bottom, pin favorites to the top, and sort by most recent, name or oldest.

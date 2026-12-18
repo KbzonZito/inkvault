@@ -127,7 +127,7 @@
     <string name="settings_vault_change">Cambiar bóveda</string>
     <string name="settings_vault_disconnect">Desconectar</string>
     <string name="settings_folder">Carpeta para dibujos nuevos</string>
-    <string name="settings_folder_summary">Dentro de la bóveda, como el ajuste del plugin Excalidraw</string>
+    <string name="settings_folder_summary">Dentro de la bóveda. Si la bóveda tiene el plugin Excalidraw, se usan su carpeta y sus nombres de archivo</string>
     <string name="settings_compress">Comprimir datos del dibujo</string>
     <string name="settings_compress_summary">Como hace el plugin por defecto; desactívalo para JSON legible</string>
     <string name="settings_export_svg">Exportar SVG al guardar</string>
@@ -150,6 +150,11 @@
     <string name="settings_support">Invítame un café</string>
     <string name="props_eraser">Borrador</string>
     <string name="eraser_partial">Solo lo que toco</string>
+    <string name="props_select">Seleccionar con el lápiz</string>
+    <string name="select_enclose">Rodear</string>
+    <string name="select_touch">Todo lo que toque el lazo</string>
+    <string name="select_brush">Pintar encima</string>
+    <string name="select_finger_hint">Con cualquier herramienta, toca con el dedo para seleccionar y arrastra lo seleccionado para moverlo.</string>
     <string name="eraser_whole">Trazos completos</string>
     <string name="props_favorites">Lápices favoritos</string>
     <string name="props_favorite_remove">Quitar favorito</string>
@@ -199,4 +204,22 @@
         <item quantity="one">Lienzo, %d elemento</item>
         <item quantity="other">Lienzo, %d elementos</item>
     </plurals>
+    <string name="action_text">Texto</string>
+    <string name="action_align">Alinear</string>
+    <string name="arrange_left">Alinear a la izquierda</string>
+    <string name="arrange_center">Centrar en horizontal</string>
+    <string name="arrange_right">Alinear a la derecha</string>
+    <string name="arrange_top">Alinear arriba</string>
+    <string name="arrange_middle">Centrar en vertical</string>
+    <string name="arrange_bottom">Alinear abajo</string>
+    <string name="arrange_spread_h">Repartir a lo ancho</string>
+    <string name="arrange_spread_v">Repartir a lo alto</string>
+    <string name="props_arrow_type">Tipo de flecha</string>
+    <string name="arrow_type_straight">Recta</string>
+    <string name="arrow_type_curved">Curva</string>
+    <string name="arrow_type_elbow">En codo</string>
+    <string name="eraser_lasso">Rodear</string>
+    <string name="settings_pen_double_undo">Doble pulsación para deshacer</string>
+    <string name="settings_pen_double_undo_summary">Pulsa dos veces el botón del lápiz, sin tocar la pantalla, para deshacer</string>
+    <string name="sort_opened">Abiertos hace poco</string>
 </resources>

@@ -130,7 +130,7 @@
     <string name="settings_vault_change">Change vault</string>
     <string name="settings_vault_disconnect">Disconnect</string>
     <string name="settings_folder">Folder for new drawings</string>
-    <string name="settings_folder_summary">Inside the vault, like the Excalidraw plugin’s setting</string>
+    <string name="settings_folder_summary">Inside the vault. If the vault has the Excalidraw plugin, its folder and file names are used instead</string>
     <string name="settings_compress">Compress drawing data</string>
     <string name="settings_compress_summary">Like the plugin’s default; turn off to keep readable JSON</string>
     <string name="settings_export_svg">Export SVG on save</string>
@@ -154,6 +154,11 @@
     <string name="props_eraser">Eraser</string>
     <string name="eraser_partial">Only what I touch</string>
     <string name="eraser_whole">Whole strokes</string>
+    <string name="props_select">Select with the pen</string>
+    <string name="select_enclose">Draw around</string>
+    <string name="select_touch">Anything the loop touches</string>
+    <string name="select_brush">Paint over</string>
+    <string name="select_finger_hint">With any tool, tap with a finger to select, and drag a selected item to move it.</string>
     <string name="props_favorites">Favorite pens</string>
     <string name="props_favorite_remove">Remove favorite</string>
     <string name="action_copy">Copy</string>
@@ -202,4 +207,22 @@
         <item quantity="one">Canvas, %d element</item>
         <item quantity="other">Canvas, %d elements</item>
     </plurals>
+    <string name="action_text">Text</string>
+    <string name="action_align">Align</string>
+    <string name="arrange_left">Align left</string>
+    <string name="arrange_center">Center horizontally</string>
+    <string name="arrange_right">Align right</string>
+    <string name="arrange_top">Align top</string>
+    <string name="arrange_middle">Center vertically</string>
+    <string name="arrange_bottom">Align bottom</string>
+    <string name="arrange_spread_h">Space evenly across</string>
+    <string name="arrange_spread_v">Space evenly down</string>
+    <string name="props_arrow_type">Arrow type</string>
+    <string name="arrow_type_straight">Straight</string>
+    <string name="arrow_type_curved">Curved</string>
+    <string name="arrow_type_elbow">Elbow</string>
+    <string name="eraser_lasso">Draw around</string>
+    <string name="settings_pen_double_undo">Double press to undo</string>
+    <string name="settings_pen_double_undo_summary">Press the pen’s button twice with the pen in the air to undo</string>
+    <string name="sort_opened">Recently opened</string>
 </resources>

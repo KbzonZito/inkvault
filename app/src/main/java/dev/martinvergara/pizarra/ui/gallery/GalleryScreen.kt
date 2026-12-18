@@ -169,6 +169,11 @@ fun GalleryScreen(
     }
     val sorted = when (settings.gallerySort) {
         GallerySort.Recent -> filtered.sortedByDescending { it.lastModified }
+        GallerySort.Opened -> {
+            // Opened most recently first; never-opened ones after them, newest first
+            val order = settings.recent.withIndex().associate { (i, uri) -> uri to i }
+            filtered.sortedWith(compareBy<DrawingRef> { order[it.uri] ?: Int.MAX_VALUE }.thenByDescending { it.lastModified })
+        }
         GallerySort.Name -> filtered.sortedBy { it.name.lowercase() }
         GallerySort.Oldest -> filtered.sortedBy { it.lastModified }
     }
@@ -176,7 +181,12 @@ fun GalleryScreen(
     val rest = sorted.filter { it.uri !in settings.pinned }
     /** Pins follow a drawing when it is renamed or moved (its uri changes). */
     val followPin: (DrawingRef, DrawingRef) -> Unit = { old, new ->
-        if (old.uri in settings.pinned && old.uri != new.uri) onUpdateSettings { st -> st.copy(pinned = st.pinned - old.uri + new.uri) }
+        if (old.uri != new.uri && (old.uri in settings.pinned || old.uri in settings.recent)) onUpdateSettings { st ->
+            st.copy(
+                pinned = if (old.uri in st.pinned) st.pinned - old.uri + new.uri else st.pinned,
+                recent = st.recent.map { if (it == old.uri) new.uri else it },
+            )
+        }
     }
     val card = @Composable { ref: DrawingRef, mod: Modifier ->
         LaunchedEffect(ref.uri, ref.lastModified) { vm.requestThumbnail(ref) }
@@ -271,7 +281,7 @@ fun GalleryScreen(
                                 Icon(Icons.AutoMirrored.Outlined.Sort, contentDescription = stringResource(R.string.gallery_sort))
                             }
                             DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
-                                listOf(GallerySort.Recent to R.string.sort_recent, GallerySort.Name to R.string.sort_name, GallerySort.Oldest to R.string.sort_oldest).forEach { (v, l) ->
+                                listOf(GallerySort.Recent to R.string.sort_recent, GallerySort.Opened to R.string.sort_opened, GallerySort.Name to R.string.sort_name, GallerySort.Oldest to R.string.sort_oldest).forEach { (v, l) ->
                                     DropdownMenuItem(
                                         text = { Text(stringResource(l)) },
                                         onClick = { onUpdateSettings { st -> st.copy(gallerySort = v) }; sortMenu = false },

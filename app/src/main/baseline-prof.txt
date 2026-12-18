@@ -1,0 +1,11 @@
+# Ahead-of-time compile the app's own code paths used at startup, in the gallery and in the editor.
+# Compose, Material and Ink ship their own profiles inside their libraries.
+HSPLdev/martinvergara/pizarra/MainActivity;->**(**)**
+HSPLdev/martinvergara/pizarra/ui/**;->**(**)**
+HSPLdev/martinvergara/pizarra/settings/**;->**(**)**
+HSPLdev/martinvergara/pizarra/storage/**;->**(**)**
+HSPLdev/martinvergara/pizarra/excalidraw/**;->**(**)**
+HSPLdev/martinvergara/pizarra/scene/**;->**(**)**
+HSPLdev/martinvergara/pizarra/render/**;->**(**)**
+HSPLdev/martinvergara/pizarra/editor/**;->**(**)**
+Ldev/martinvergara/pizarra/**;
