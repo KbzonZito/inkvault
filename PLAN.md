@@ -1,6 +1,6 @@
 # Inkvault — Hoja de ruta
 
-> Estado: **v0.2.0**, Fases 0–7 listas (salvo lo marcado ⏳) · Creado: 2026-12-15
+> Estado: **v0.4.0**, Fases 0–13 listas (salvo lo marcado ⏳) · Creado: 2026-12-15 · Meta siguiente: **1.0**, gratis y solo en GitHub (ver "Camino a la 1.0")
 > Pizarra infinita nativa para Android con S Pen, estilo "a mano", que guarda directo en la bóveda de Obsidian como `.excalidraw.md` y abre los dibujos hechos en escritorio.
 
 Niveles de pensamiento (esfuerzo sugerido para Claude):
@@ -14,7 +14,7 @@ Niveles de pensamiento (esfuerzo sugerido para Claude):
 | Dispositivos objetivo | Galaxy Tab S9 (horizontal) y S24 Ultra, ambos con S Pen. minSdk 29 (lo pide el render de baja latencia), target 36, compile 37.1 (lo exige Material 3 1.5). |
 | Formato | `.excalidraw.md` compatible con el plugin Excalidraw de Obsidian. Se **abren y editan** los dibujos de escritorio. Lo que la app no sabe editar se conserva intacto. |
 | Bóveda | Obsidian Sync guarda la bóveda en una carpeta local del teléfono. La app pide esa carpeta una vez (Storage Access Framework) y lee/escribe ahí. |
-| Modelo | Igual que Bookloft: repo público GPL-3.0, APK firmado en GitHub Releases por tags, gratis + Pro/propinas, Play más adelante. |
+| Modelo | Repo público GPL-3.0, APK firmado en GitHub Releases por tags. **Decidido el 2026-12-18: completamente gratis, solo en GitHub, con donaciones voluntarias.** Sin versión Pro, sin Play, sin funciones bloqueadas. |
 | Firma | La misma clave de Bookloft: `~/.config/biblioteca/release.p12`, alias `biblioteca`. Se reutiliza `setup-signing.sh` con el repo nuevo como argumento (la clave ya existe, solo sube los secretos). |
 | Nombre | **Inkvault** (2026-12-15). appId `dev.martinvergara.pizarra`, fijo aunque cambie el nombre. La versión de desarrollo es `…pizarra.debug` ("Inkvault Dev") y convive con la instalada. |
 | Idiomas | Inglés (por defecto) y español. Idioma por app (Android 13+) y selector dentro de Ajustes. |
@@ -106,10 +106,52 @@ scripts/release.sh X.Y.Z
 | 5 | **Bóveda y galería**: elegir carpeta, galería con miniaturas, crear/renombrar/mover/borrar (a la papelera de Obsidian `.trash`), autoguardado, conflictos con Obsidian Sync, recientes, abrir desde "compartir" | 🟠 | ✅ Abrir `.excalidraw.md` desde otras apps. ⏳ Mover entre carpetas, recientes |
 | 6 | **Pulido y personalización**: diseño para una mano y para tablet, mano dominante, lápices favoritos, animaciones, atrás predictivo, vibración, primera apertura guiada | 🟡 | ✅ Lápices favoritos |
 | 7 | **Exportar y extras**: SVG/PNG, compartir, exportar automático junto al `.md` (como el plugin), reconocer formas al dejar el lápiz quieto, cuadrícula con imán, borrador parcial | 🟡 | ✅ SVG/PNG, compartir, SVG automático al guardar, reconocer formas, imán a la cuadrícula, borrador parcial |
-| 8 | **Pro y propinas**: como Bookloft (Ko-fi en la versión de GitHub, Play Billing después); definir qué es Pro | 🟠 | Más adelante |
-| 9 | **Publicación en Play** (si la quieres ahí) | 🟡 | Más adelante |
+| 8 | ~~**Pro y propinas**~~ | — | Descartada el 2026-12-18: la app es gratis y todo queda incluido. Las donaciones pasan a la Fase 21 |
+| 9 | ~~**Publicación en Play**~~ | — | Descartada el 2026-12-18: solo GitHub (y quizás IzzyOnDroid, que toma el APK de GitHub) |
 
 Cada fase termina con un APK de prueba instalable y una entrada en el CHANGELOG. Fases 1 y 2 se hacen en modo plan.
+
+## Camino a la 1.0
+
+Decidido el 2026-12-18: la app queda **solo en GitHub, completamente gratis y con donaciones voluntarias**. Esto cambia el plan así:
+
+- **Sin Pro ni Play**: las Fases 8 y 9 se descartan. Nada se bloquea, y no hace falta Play Billing ni la ficha de Play.
+- **Sin permisos**: hoy la app no pide ninguno, ni siquiera internet. Es su mejor argumento de privacidad y se mantiene en la 1.0: nada de analíticas, de buscar actualizaciones desde la app ni de enviar informes de errores por red. Las actualizaciones llegan por Obtainium y los errores se reportan a mano en GitHub (ver Fase 21).
+- **La 1.0 es una promesa de estabilidad**: tus dibujos no se pierden ni se dañan, y el formato sigue compatible con el plugin. Por eso la seguridad de los datos (Fase 17) entra antes de la 1.0, y las funciones grandes que no son del flujo principal quedan para la 1.1 en adelante.
+
+### Ruta recomendada
+
+| Versión | Fase | Por qué antes de la 1.0 |
+| --- | --- | --- |
+| v0.5 | 14 · Captura rápida e integración con Obsidian | Abrir rápido un lienzo y llevar el dibujo a una nota es el uso diario |
+| v0.6 | 15 · Herramientas de edición que faltan | Agrupar, bloquear, imágenes y enlaces a notas aparecen en dibujos del plugin; hoy se respetan pero no se pueden crear |
+| v0.7 | 17 · Rendimiento y seguridad de los datos | Historial, recuperación tras un cierre y modo seguro: lo mínimo para llamarla 1.0 |
+| v0.8 | 21 · Preparar la 1.0 | Documentación, licencias, donaciones, errores, accesibilidad, pruebas en tus equipos |
+| 1.0.0-rc.1, rc.2… | — | Versiones candidatas: dos semanas de uso diario en tu Tab S9 y S24 sin cierres ni pérdidas |
+| **1.0.0** | — | Cuando se cumplan los criterios de abajo |
+
+Después de la 1.0, cada fase es una versión 1.x y los arreglos van en 1.0.x:
+
+| Versión | Fase |
+| --- | --- |
+| 1.1 | 18 · Tablet con teclado y ratón (los atajos básicos que ya existen siguen en la 1.0) |
+| 1.2 | 19 · Biblioteca, plantillas y fondos |
+| 1.3 | 20 · Presentar y exportar |
+| Por decidir | 16 · Escritura a mano → texto. ML Kit necesita internet para bajar el modelo y es software cerrado de Google. Rompe "sin permisos" y no lo acepta IzzyOnDroid. Ver "Pendiente de decidir" |
+
+Si prefieres llegar antes a la 1.0, la Fase 15 puede bajar a la 1.1, salvo las imágenes. Si prefieres una 1.0 más completa, la Fase 18 puede subir antes de la 21.
+
+### Criterios para publicar la 1.0
+
+- [ ] Ningún error conocido que pierda o dañe dibujos.
+- [ ] Los dibujos del plugin abren, se editan y se guardan sin perder nada: tests con archivos del plugin, de excalidraw.com y de tu bóveda.
+- [ ] Historial de versiones y recuperación tras un cierre funcionando (Fase 17).
+- [ ] Todo lo marcado ⏳ está resuelto o movido a propósito a una 1.x.
+- [ ] Probado en tu Tab S9 y tu S24 Ultra: latencia, rechazo de palma, botón del S Pen, sin línea recta al levantar el lápiz, arranque en menos de 500 ms.
+- [ ] Dos semanas de uso diario con las versiones candidatas sin cierres.
+- [ ] Una actualización desde la v0.1.0 hasta la 1.0 conserva ajustes, favoritos y dibujos.
+- [ ] README, guía de uso, privacidad, licencias dentro de la app y donaciones listas (Fase 21).
+- [ ] Accesibilidad revisada: TalkBack, contraste en claro, oscuro y lienzo oscuro, letra al 200 %.
 
 ## Siguientes fases (v0.3 en adelante)
 
@@ -128,6 +170,7 @@ Planeado el 2026-12-16, después de la v0.2.0. Orden recomendado: 10 → 11 → 
 | 18 | **Tablet con teclado y ratón**: atajos, trackpad, DeX y ventanas, minimapa y zoom | 🟡 | |
 | 19 | **Biblioteca, plantillas y fondos** compatibles con el plugin | 🟡 | |
 | 20 | **Presentar y exportar**: marcos, modo presentación, puntero láser, PDF | 🟡 | |
+| 21 | **Preparar la 1.0**: estabilidad, documentación, licencias, donaciones, distribución, accesibilidad, pruebas en tus equipos | 🟠 | |
 
 ### Fase 10 — Pendientes y pulido (🟡)
 
@@ -303,6 +346,81 @@ Propuestas para elegir:
   - copiar como imagen al portapapeles.
 - **Anotar PDFs**: importar páginas de un PDF como imágenes, como hace el plugin con `![[archivo.pdf#page=3]]`, para escribir encima con el lápiz. Es grande; quizás va en una fase propia.
 
+### Fase 21 — Preparar la 1.0 (🟠)
+
+Lo que hace falta para publicar una 1.0 gratis en GitHub, aparte de las funciones.
+
+**1. Errores y estabilidad, sin internet**
+- **Registro de cierres local**: si la app se cierra por un error, guarda el detalle en un archivo de la app. Contiene la versión, el modelo del equipo, la versión de Android y el error; nunca el contenido de los dibujos ni rutas de la bóveda.
+- Al volver a abrir, un aviso discreto ofrece "Reportar en GitHub". Copia el informe al portapapeles y abre en el navegador la página de nuevo issue, con una plantilla. Tú ves todo antes de enviarlo. No necesita el permiso de internet porque lo abre el navegador.
+- En Ajustes → Acerca de: "Copiar información de diagnóstico", para pegarla en un issue.
+- El archivo `mapping.txt` de R8 se sube junto al APK en cada release, para poder leer los errores ofuscados.
+- Solo en la versión de desarrollo: StrictMode y LeakCanary para encontrar fugas de memoria y trabajo en el hilo principal.
+- **Tests**:
+  - tests de interfaz (Compose) de los flujos críticos: crear, dibujar, guardar, volver a abrir, renombrar, mover, borrar y el conflicto con Obsidian Sync. Se corren en el emulador con `scripts/release.sh` antes de publicar;
+  - prueba de actualización: instalar la v0.1.0, crear datos y actualizar hasta la versión nueva;
+  - cero avisos de lint.
+- **Metas de rendimiento** medidas en la Tab S9: arranque en frío bajo 500 ms, 60 fps al mover y hacer zoom con 5.000 elementos, guardado típico bajo 100 ms.
+
+**2. Validación en tus equipos** (todo lo ⏳ de fases anteriores)
+- Latencia del lápiz (la versión de desarrollo la muestra).
+- Que no aparezca la línea recta al levantar el lápiz.
+- Tus dibujos de escritorio en `.md`.
+- Contraste del lienzo oscuro.
+- Rechazo de palma y botón del S Pen, incluida la doble pulsación para deshacer.
+- Captura rápida de la Fase 14: rol de notas o Air Command.
+
+**3. Documentación**
+- **README** renovado, en inglés con resumen en español:
+  - capturas en tablet y teléfono, claro y oscuro, y un GIF corto dibujando;
+  - funciones y compatibilidad con el plugin (qué se puede editar y qué solo se conserva);
+  - instalar con Obtainium (botón que abre Obtainium con el repo ya puesto) o descargando el APK;
+  - huella SHA-256 del certificado de firma, para verificar el APK con Obtainium o AppVerifier;
+  - preguntas frecuentes, privacidad, cómo apoyar y créditos.
+- **Guía de uso en la app**: Ajustes → "Gestos y atajos", con lo que hace cada gesto del dedo y del lápiz, el botón del S Pen y los atajos de teclado. La tarjeta de bienvenida enlaza ahí.
+- **PRIVACY.md**: la app no recoge datos, no tiene permiso de internet y solo lee y escribe la carpeta que eliges.
+- **CONTRIBUTING.md**: cómo compilar, estilo del código, cómo traducir. Plantillas de issue para errores (con el informe de diagnóstico) y para ideas.
+
+**4. Licencias y créditos dentro de la app**
+- Pantalla "Licencias de código abierto" en Acerca de. Las licencias MIT exigen incluir su aviso en la app que se distribuye, no solo en el README:
+  - rough.js, perfect-freehand y lz-string (MIT), con su aviso de copyright;
+  - fuentes Virgil y Excalifont (OFL-1.1), con el texto de la licencia;
+  - AndroidX, Kotlin y Material Kolor (Apache 2.0).
+- Cabecera con el origen y la licencia en los archivos portados (`Rough.kt`, `Freehand.kt`, LZString).
+- Aviso "No afiliado a Obsidian ni a Excalidraw" en Acerca de, como ya dice el README.
+- Revisar rápido que "Inkvault" no choque con otra app conocida de Android. Ya no hace falta revisar Play ni INAPI.
+
+**5. Donaciones, sin presionar**
+- Ko-fi ya está en Ajustes → Acerca de. Se añade:
+  - `.github/FUNDING.yml`, para que el repo muestre el botón "Sponsor" con Ko-fi y, si los activas, GitHub Sponsors o Liberapay;
+  - una línea al final de cada release con el enlace;
+  - sección "Apoyar" en el README.
+- **Un solo aviso en la app**: después de 30 días de uso y al menos 20 dibujos, una tarjeta en la galería que dice que la app es gratis y que puedes apoyarla. Tiene "Apoyar" y "No mostrar más", y no vuelve a salir nunca. Nunca aparece en el editor ni interrumpe al dibujar.
+- Ninguna función depende de donar.
+
+**6. Distribución**
+- **GitHub Releases** sigue siendo la fuente única. Las versiones candidatas (`1.0.0-rc.1`) se publican como pre-release. En Obtainium, activa "incluir pre-releases" solo si quieres probarlas.
+- `scripts/release.sh` y el CI aceptan versiones `-rc.N`. El CI marca como pre-release los tags con guion. El `versionCode` mantiene el orden: rc.1 < rc.2 < 1.0.0.
+- **IzzyOnDroid** (opcional): repositorio de F-Droid que toma el APK directo de las releases de GitHub. Da visibilidad en F-Droid y Droid-ify sin otra tienda. Requiere:
+  - descripciones y capturas en `fastlane/metadata/android/` (en inglés y español);
+  - no usar librerías cerradas (hoy no hay ninguna).
+- Ícono final: adaptativo, con versión monocromática para los íconos temáticos de Android 13+.
+
+**7. Accesibilidad e idiomas**
+- Revisión completa con TalkBack de galería, editor, paneles y Ajustes.
+- Contraste AA en claro, oscuro y lienzo oscuro.
+- Zonas táctiles de 48 dp y letra al 200 %.
+- Revisar que todo el texto esté en inglés y español, sin cadenas sueltas, y que se lea bien en ambos.
+
+**8. Pulido final**
+- **Estados de error claros**:
+  - la carpeta de la bóveda perdió el permiso;
+  - un archivo no se puede leer;
+  - no queda espacio;
+  - un dibujo viene de una versión más nueva del plugin.
+- **Respaldo de ajustes**: exportar e importar los ajustes, favoritos y paleta a un archivo en la bóveda, para tenerlos iguales en la tablet y el teléfono.
+- Revisión de consistencia visual y de animaciones en todas las pantallas.
+
 ### Ideas para más adelante (sin fase)
 
 - **Mermaid → diagrama**: pegar código Mermaid y convertirlo en formas y flechas editables, como "Text to diagram" de Excalidraw.
@@ -311,9 +429,9 @@ Propuestas para elegir:
 - **Copias de seguridad** de los ajustes (favoritos, paleta, biblioteca) en la bóveda, para tenerlos en ambos dispositivos.
 - **Wear OS**: botón en el reloj para crear un dibujo nuevo en el teléfono. Poco valor; solo si sobra tiempo.
 
-### Propuesta de qué sería Pro (Fase 8)
+### Modelo: gratis con donaciones
 
-Todo lo que existe hoy sigue gratis. Propuesta para Pro: escritura → texto y búsqueda dentro de los dibujos (16), historial de versiones (17), plantillas y biblioteca (19), y presentación y PDF (20). La versión de GitHub incluiría todo y pediría una propina opcional, igual que Bookloft. Por decidir.
+Decidido el 2026-12-18: no hay versión Pro. Todas las fases, presentes y futuras, quedan gratis en GitHub. Las donaciones (Ko-fi y, si los activas, GitHub Sponsors o Liberapay) se explican en la Fase 21.
 
 ## Riesgos
 
@@ -327,8 +445,12 @@ Todo lo que existe hoy sigue gratis. Propuesta para Pro: escritura → texto y b
 
 ## Pendiente de decidir
 
-- Revisar **Inkvault** en Play e INAPI antes de publicar en Play.
-- **Qué es Pro** (Fase 8): hay una propuesta arriba.
-- **Escritura → texto (Fase 16)**: ¿aceptas que ML Kit descargue el modelo desde Google la primera vez?
+- **Alcance de la 1.0**: la ruta recomendada es 14 → 15 → 17 → 21. Alternativas: bajar la 15 a la 1.1 (salvo imágenes) para llegar antes, o subir la 18 (teclado y ratón) para una 1.0 más completa.
+- **IzzyOnDroid**: ¿publicar también ahí? Toma el APK de GitHub, así que no hay otra tienda que mantener.
+- **GitHub Sponsors o Liberapay**: si quieres, actívalos en tu cuenta; Ko-fi ya está. Activar Sponsors lo tienes que hacer tú en GitHub.
+- **Escritura → texto (Fase 16)**: ML Kit necesitaría el permiso de internet y es software cerrado de Google, lo que choca con "sin permisos" y con IzzyOnDroid. Opciones:
+  - dejarla fuera;
+  - hacerla en una variante aparte del APK;
+  - limitarla a la escritura a mano del sistema en las cajas de texto (Android 14+), que no necesita permisos.
 - **Captura desde la pantalla bloqueada (Fase 14)**: probar en tus equipos si Samsung deja asignar el rol de notas o si hay que usar Air Command.
 - **Tus dibujos de escritorio**: cuando la Fase 11 lea los `.md` del plugin, probar con los de tu bóveda. Para los tests, 2–3 archivos con formas, flechas, texto, trazos e imagen.
