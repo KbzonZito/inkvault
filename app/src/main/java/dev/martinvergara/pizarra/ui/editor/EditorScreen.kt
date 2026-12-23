@@ -1,5 +1,30 @@
 package dev.martinvergara.pizarra.ui.editor
 
+import dev.martinvergara.pizarra.storage.folderOf
+import dev.martinvergara.pizarra.ui.dock.penSetNames
+import dev.martinvergara.pizarra.ui.components.shareFiles
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.graphics.Color
+import dev.martinvergara.pizarra.ui.theme.isCanvasDark
+import dev.martinvergara.pizarra.ui.theme.TintaIcons
+import dev.martinvergara.pizarra.ui.home.label
+import dev.martinvergara.pizarra.ui.home.WideLayout
+import dev.martinvergara.pizarra.ui.dock.toolDockLength
+import dev.martinvergara.pizarra.ui.dock.overDock
+import dev.martinvergara.pizarra.ui.dock.ToolDock
+import dev.martinvergara.pizarra.ui.dock.DockIcon
+import dev.martinvergara.pizarra.ui.dock.DockGroup
+import dev.martinvergara.pizarra.ui.dock.DockEdge
+import dev.martinvergara.pizarra.ui.dock.DockButton
+import dev.martinvergara.pizarra.ui.components.Segments
+import dev.martinvergara.pizarra.ui.NEW_DRAWING
+import dev.martinvergara.pizarra.settings.PenPreset
+import dev.martinvergara.pizarra.settings.Pattern
+import dev.martinvergara.pizarra.settings.DockSide
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.ui.input.pointer.pointerInput
@@ -141,29 +166,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
 
-private val Tool.icon: ImageVector
-    @Composable get() = when (this) {
-        Tool.Select -> Icons.Outlined.HighlightAlt
-        Tool.Pen -> Icons.Outlined.Draw
-        Tool.Shapes -> Icons.Outlined.Category
-        Tool.Arrow -> Icons.Outlined.ArrowOutward
-        Tool.Text -> Icons.Outlined.TextFields
-        Tool.Eraser -> ImageVector.vectorResource(R.drawable.ic_eraser)
-    }
-
-private val Tool.label: Int
-    get() = when (this) {
-        Tool.Select -> R.string.tool_select
-        Tool.Pen -> R.string.tool_pen
-        Tool.Shapes -> R.string.tool_shapes
-        Tool.Arrow -> R.string.tool_arrow
-        Tool.Text -> R.string.tool_text
-        Tool.Eraser -> R.string.tool_eraser
-    }
-
-/** Wide screens (tablet in landscape) get a vertical toolbar on the free hand's edge. */
-private val WideLayout = 840.dp
-
 @Composable
 fun EditorScreen(path: String?, shared: Boolean = false, onBack: () -> Unit, onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit) {
     val vm: EditorViewModel = viewModel()
@@ -182,11 +184,20 @@ fun EditorScreen(path: String?, shared: Boolean = false, onBack: () -> Unit, onU
         onDispose { lifecycle.removeObserver(observer) }
     }
     val leave: () -> Unit = { vm.save(); onBack() }
+    val canvas = remember { CanvasHolder() }
 
-    Box(Modifier.fillMaxSize().sharedDrawing(path, isEditor = true).background(MaterialTheme.colorScheme.surface)) {
+    Box(Modifier.fillMaxSize()) {
         when {
             vm.loadError != null -> LoadError(vm.loadError!!, leave)
-            editor != null -> Editor(vm, editor, leave, onUpdateSettings)
+            // The paper is there from the first frame; the drawing appears on it when it has loaded
+            else -> {
+                val settings = LocalAppSettings.current
+                val folder = vm.folder ?: remember(path) { path?.let { folderOf(it, settings.vaultUri) } }
+                Box(Modifier.fillMaxSize().sharedDrawing(path ?: NEW_DRAWING.takeIf { !shared }, isEditor = true).background(Color(settings.paper(settings.isCanvasDark(), folder).sheet))) {
+                    if (editor != null) EditorCanvas(vm, editor, canvas)
+                }
+                if (editor != null) Editor(vm, editor, canvas, leave, onUpdateSettings)
+            }
         }
     }
 
@@ -218,6 +229,52 @@ fun EditorScreen(path: String?, shared: Boolean = false, onBack: () -> Unit, onU
     }
 }
 
+/** The canvas view and what it reports, shared by the canvas and the controls over it. */
+private class CanvasHolder {
+    var view by mutableStateOf<CanvasView?>(null)
+    var drawing by mutableStateOf(false)
+}
+
+@Composable
+private fun EditorCanvas(vm: EditorViewModel, state: EditorState, holder: CanvasHolder) {
+    val settings = LocalAppSettings.current
+    val dark = settings.isCanvasDark()
+    val paper = settings.paper(dark, vm.folder)
+    vm.renderer.dark = dark
+    vm.renderer.paper = paper
+    val accent = MaterialTheme.colorScheme.primary.toArgb()
+    val wide = LocalConfiguration.current.screenWidthDp.dp >= WideLayout
+    val reserved = with(LocalDensity.current) { (if (!wide) 150.dp else if (settings.dockSide == DockSide.Side) 0.dp else 88.dp).toPx() }
+    val label = pluralStringResource(R.plurals.canvas_description, state.scene.visible.size, state.scene.visible.size)
+    AndroidView(
+        factory = { ctx ->
+            CanvasView(ctx, state, vm.renderer).also { view ->
+                holder.view = view
+                view.reserved = reserved
+                view.onDrawingChanged = { holder.drawing = it }
+                view.onEditText = { e -> state.editingText = e; view.redraw() }
+                view.onOpenLink = { link -> openLink(ctx, vm.vaultUri, link) }
+            }
+        },
+        update = { view ->
+            view.stylusMode = settings.stylusMode
+            view.penButton = settings.penButton
+            view.paper = paper
+            view.reserved = reserved
+            view.pattern = settings.pattern(vm.folder)
+            view.haptics = settings.haptics
+            view.penDoubleUndo = settings.penDoubleUndo
+            view.pressureGamma = settings.pressureCurve.gamma
+            view.shapeRecognition = settings.shapeRecognition
+            view.contentDescription = label
+            state.snapToGrid = settings.snapToGrid
+            view.accentColor = accent
+            view.redraw()
+        },
+        modifier = Modifier.fillMaxSize(),
+    )
+}
+
 @Composable
 private fun LoadError(message: String, onBack: () -> Unit) {
     Column(
@@ -232,16 +289,16 @@ private fun LoadError(message: String, onBack: () -> Unit) {
 }
 
 @Composable
-private fun Editor(vm: EditorViewModel, state: EditorState, onBack: () -> Unit, onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit) {
+private fun Editor(vm: EditorViewModel, state: EditorState, holder: CanvasHolder, onBack: () -> Unit, onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit) {
     val settings = LocalAppSettings.current
     val hand = settings.hand
     val tick = rememberTick()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    var drawing by remember { mutableStateOf(false) }
     var showProperties by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
-    var canvasView by remember { mutableStateOf<CanvasView?>(null) }
+    val canvasView = holder.view
+    val drawing = holder.drawing
     var linking by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
     var photoUri by remember { mutableStateOf<android.net.Uri?>(null) }
@@ -259,15 +316,8 @@ private fun Editor(vm: EditorViewModel, state: EditorState, onBack: () -> Unit, 
     val pickImage = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(insertFrom) }
     val takePhoto = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.TakePicture()) { ok -> if (ok) photoUri?.let(insertFrom) }
 
-    val canvasDark = when (settings.canvasTheme) {
-        CanvasTheme.FollowApp -> settings.isDark()
-        CanvasTheme.Light -> false
-        CanvasTheme.Dark -> true
-    }
-    vm.renderer.dark = canvasDark
-    val accent = MaterialTheme.colorScheme.primary.toArgb()
-    val gridColor = MaterialTheme.colorScheme.outlineVariant.toArgb()
-    val redraw: () -> Unit = { canvasView?.redraw() }
+    val canvasDark = settings.isCanvasDark()
+    val redraw: () -> Unit = { holder.view?.redraw() }
 
     val selectTool: (Tool) -> Unit = {
         if (it == state.tool) showProperties = !showProperties else {
@@ -280,6 +330,56 @@ private fun Editor(vm: EditorViewModel, state: EditorState, onBack: () -> Unit, 
         }
     }
 
+    // The pen in the hand is one of the saved ones: its color and width are kept with it
+    val pens = settings.penPresets
+    fun hold(i: Int) {
+        val pen = pens.getOrNull(i) ?: return
+        state.penIndex = i
+        state.penKind = pen.kind
+        state.currentPenStyle = state.currentPenStyle.copy(strokeColor = pen.color, strokeWidth = pen.width)
+    }
+    remember(state) { hold(state.penIndex.coerceIn(0, pens.lastIndex)); state }
+    val held = PenPreset(state.penKind, state.currentPenStyle.strokeColor, state.currentPenStyle.strokeWidth)
+    LaunchedEffect(held) {
+        val i = state.penIndex
+        onUpdateSettings { s -> if (s.penPresets.getOrNull(i).let { it == null || it == held }) s else s.copy(penPresets = s.penPresets.toMutableList().also { it[i] = held }) }
+    }
+    val selectPen: (Int) -> Unit = { i ->
+        if (state.tool == Tool.Pen && i == state.penIndex) showProperties = !showProperties else {
+            showProperties = false
+            hold(i)
+            state.tool = Tool.Pen
+            state.selection = emptySet()
+            redraw()
+            tick()
+        }
+    }
+    val arrangePens: (List<PenPreset>, Int) -> Unit = { list, index ->
+        val before = pens.getOrNull(state.penIndex)
+        state.penIndex = index.coerceIn(0, list.lastIndex)
+        list[state.penIndex].let { pen ->
+            if (pen != before) {
+                state.penKind = pen.kind
+                state.currentPenStyle = state.currentPenStyle.copy(strokeColor = pen.color, strokeWidth = pen.width)
+            }
+        }
+        onUpdateSettings { s -> s.copy(penPresets = list) }
+    }
+    val sets = settings.currentPenSets
+    val setNames = penSetNames(sets)
+    val selectSet: (Int) -> Unit = { i ->
+        val pen = sets[i].pens.first()
+        onUpdateSettings { it.withPenSet(i) }
+        // The new set's first pen goes to the hand; the settings change before it is noted there
+        state.penIndex = 0
+        state.penKind = pen.kind
+        state.currentPenStyle = state.currentPenStyle.copy(strokeColor = pen.color, strokeWidth = pen.width)
+        state.tool = Tool.Pen
+        tick()
+        redraw()
+    }
+    LaunchedEffect(state.tool) { if (state.tool == Tool.Shapes || state.tool == Tool.Arrow) state.shapeTool = state.tool }
+
     BackHandler {
         when {
             showProperties -> showProperties = false
@@ -290,38 +390,21 @@ private fun Editor(vm: EditorViewModel, state: EditorState, onBack: () -> Unit, 
 
     // Fade the controls while the pen draws, so nothing hides the stroke
     val uiAlpha by animateFloatAsState(if (drawing && settings.autoHideUi) 0.12f else 1f, tween(if (drawing) 450 else 200), label = "ui")
-    val menuButton = @Composable { RoundButton(Icons.Outlined.MoreVert, stringResource(R.string.editor_menu)) { showMenu = true } }
-    val fitButton = @Composable { RoundButton(Icons.Outlined.CenterFocusStrong, stringResource(R.string.editor_reset_view)) { canvasView?.fitToContent() } }
+    val menuButton = @Composable { DockButton(TintaIcons.More, stringResource(R.string.editor_menu)) { showMenu = true } }
+    val fitButton = @Composable {
+        DockButton(TintaIcons.Fit, stringResource(R.string.editor_reset_view)) { canvasView?.fitToContent() }
+        // Says that lines come out straight, and undoes it
+        if (state.ruler && state.tool == Tool.Pen) DockButton(TintaIcons.Ruler, stringResource(R.string.editor_ruler_off)) { state.ruler = false; tick() }
+    }
+    val backButton = @Composable { DockButton(TintaIcons.Back, stringResource(R.string.editor_back), onClick = onBack) }
+    val history = @Composable {
+        DockGroup {
+            DockIcon(TintaIcons.Undo, stringResource(R.string.editor_undo), state.canUndo, state::undo)
+            DockIcon(TintaIcons.Redo, stringResource(R.string.editor_redo), state.canRedo, state::redo)
+        }
+    }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val canvasLabel = pluralStringResource(R.plurals.canvas_description, state.scene.visible.size, state.scene.visible.size)
-        AndroidView(
-            factory = { ctx ->
-                CanvasView(ctx, state, vm.renderer).also { view ->
-                    canvasView = view
-                    view.onDrawingChanged = { drawing = it }
-                    view.onEditText = { e -> state.editingText = e; view.redraw() }
-                    view.onOpenLink = { link -> openLink(ctx, vm.vaultUri, link) }
-                    view.post { view.fitToContent(animate = false) }
-                }
-            },
-            update = { view ->
-                view.stylusMode = settings.stylusMode
-                view.penButton = settings.penButton
-                view.showGrid = settings.grid
-                view.haptics = settings.haptics
-                view.penDoubleUndo = settings.penDoubleUndo
-                view.pressureGamma = settings.pressureCurve.gamma
-                view.shapeRecognition = settings.shapeRecognition
-                view.contentDescription = canvasLabel
-                state.snapToGrid = settings.snapToGrid
-                view.accentColor = accent
-                view.gridColor = gridColor
-                view.redraw()
-            },
-            modifier = Modifier.fillMaxSize(),
-        )
-
         // An open panel closes with a touch anywhere else; that touch does nothing on the canvas
         if (showProperties) {
             Box(
@@ -342,7 +425,7 @@ private fun Editor(vm: EditorViewModel, state: EditorState, onBack: () -> Unit, 
         if (vm.newerFormat) {
             // A file from a newer plugin: look first, so nothing it holds gets lost by accident
             Surface(
-                shape = RoundedCornerShape(20.dp),
+                shape = MaterialTheme.shapes.large,
                 color = MaterialTheme.colorScheme.tertiaryContainer,
                 modifier = Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 48.dp, start = 16.dp, end = 16.dp).widthIn(max = 560.dp),
             ) {
@@ -354,7 +437,6 @@ private fun Editor(vm: EditorViewModel, state: EditorState, onBack: () -> Unit, 
         }
 
         val wide = maxWidth >= WideLayout
-        val history = @Composable { vertical: Boolean -> HistoryButtons(state, vertical) }
         val selectionBar = @Composable { vertical: Boolean ->
             AnimatedVisibility(
                 state.selection.isNotEmpty() && state.editingText == null,
@@ -379,49 +461,70 @@ private fun Editor(vm: EditorViewModel, state: EditorState, onBack: () -> Unit, 
             ) {
                 PropertiesPanel(
                     state, onClose = { showProperties = false }, redraw = redraw,
-                    presets = settings.penPresets,
-                    onPresetsChange = { list -> onUpdateSettings { s -> s.copy(penPresets = list) } },
+                    renderer = vm.renderer,
+                    presets = pens,
+                    onPen = { i -> hold(i); redraw() },
+                    onPresetsChange = arrangePens,
                     recentColors = settings.recentColors,
                     onCustomColor = { c -> onUpdateSettings { s -> s.copy(recentColors = (listOf(c) + s.recentColors.filterNot { it.equals(c, true) }).take(8)) } },
+                    sets = sets, set = settings.penSet, onSet = selectSet, onUpdateSettings = onUpdateSettings,
                 )
             }
         }
 
-        if (wide) {
-            val edge = if (hand == Hand.Right) Alignment.CenterStart else Alignment.CenterEnd
+        val right = hand == Hand.Right
+        val tools = @Composable { edge: DockEdge, slots: Int ->
+            ToolDock(state, pens, slots, vm.renderer, edge, onPen = selectPen, onTool = selectTool, onPensChange = arrangePens,
+                onWidth = { w -> state.currentPenStyle = state.currentPenStyle.copy(strokeWidth = w); redraw() }, sets = setNames, set = settings.penSet, onSet = selectSet)
+        }
+        if (wide && settings.dockSide == DockSide.Side) {
+            // Tools in the middle of the free hand's edge, navigation in its corner
+            val edge = if (right) Alignment.CenterStart else Alignment.CenterEnd
+            val slots = if (maxHeight >= toolDockLength(5) + 160.dp) 5 else 3
             Box(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp).alpha(uiAlpha)) {
-                val side = if (hand == Hand.Right) Alignment.Start else Alignment.End
-                Column(Modifier.fillMaxHeight().align(edge), horizontalAlignment = side) {
-                    // Tools in the middle of the free hand's edge, navigation in its corner
+                Column(Modifier.fillMaxHeight().align(edge), horizontalAlignment = if (right) Alignment.Start else Alignment.End) {
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            val toolbar = @Composable { Toolbar(state.tool, selectTool, vertical = true) }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(36.dp)) {
                             val panel = @Composable { Box(Modifier.widthIn(max = 380.dp)) { properties() } }
-                            if (hand == Hand.Right) { toolbar(); panel() } else { panel(); toolbar() }
+                            if (right) { tools(DockEdge.Left, slots); panel() } else { panel(); tools(DockEdge.Right, slots) }
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (hand == Hand.Right) { BackButton(onBack); menuButton(); history(false); fitButton() }
-                        else { fitButton(); history(false); menuButton(); BackButton(onBack) }
+                    Row(Modifier.overDock(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (right) { backButton(); menuButton(); history(); fitButton() } else { fitButton(); history(); menuButton(); backButton() }
                     }
                 }
                 Box(Modifier.align(Alignment.BottomCenter)) { selectionBar(false) }
             }
-        } else {
+        } else if (wide) {
             Column(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().safeDrawingPadding().padding(horizontal = 12.dp, vertical = 10.dp).alpha(uiAlpha),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
+                Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = 16.dp).alpha(uiAlpha),
+                verticalArrangement = Arrangement.spacedBy(28.dp), horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 selectionBar(false)
                 properties()
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    val nav = @Composable { Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { if (hand == Hand.Right) { menuButton(); BackButton(onBack) } else { BackButton(onBack); menuButton() } } }
-                    if (hand == Hand.Right) history(false) else nav()
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { fitButton() }
-                    if (hand == Hand.Right) nav() else history(false)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val nav = @Composable { Row(Modifier.overDock(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { if (right) { backButton(); menuButton() } else { menuButton(); backButton() } } }
+                    val view = @Composable { Row(Modifier.overDock(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { if (right) { history(); fitButton() } else { fitButton(); history() } } }
+                    if (right) nav() else view()
+                    tools(DockEdge.Bottom, 5)
+                    if (right) view() else nav()
                 }
-                Toolbar(state.tool, selectTool, vertical = false)
+            }
+        } else {
+            Column(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().safeDrawingPadding().padding(horizontal = 12.dp).padding(bottom = 16.dp).alpha(uiAlpha),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                selectionBar(false)
+                Box(Modifier.padding(vertical = 10.dp)) { properties() }
+                // Undo under the thumb that holds the phone; the way out on the other side
+                Row(Modifier.fillMaxWidth().overDock(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (right) { backButton(); menuButton() } else { history(); fitButton() }
+                    Box(Modifier.weight(1f))
+                    if (right) { fitButton(); history() } else { menuButton(); backButton() }
+                }
+                // Room for the pen that rises
+                Box(Modifier.padding(top = 26.dp)) { tools(DockEdge.Bottom, if (this@BoxWithConstraints.maxWidth - 24.dp >= toolDockLength(3)) 3 else 2) }
             }
         }
 
@@ -492,7 +595,13 @@ private fun Editor(vm: EditorViewModel, state: EditorState, onBack: () -> Unit, 
                 onRename = vm::rename,
                 onSelectAll = { state.tool = Tool.Select; state.selectAll(); redraw() },
                 onFit = { canvasView?.fitToContent() },
-                onToggleGrid = { onUpdateSettings { s -> s.copy(grid = !s.grid) } },
+                onPattern = { p ->
+                    val folder = vm.folder
+                    // A folder with its own paper keeps the change to itself
+                    onUpdateSettings { s -> s.folderPapers[folder]?.let { s.copy(folderPapers = s.folderPapers + (folder!! to it.copy(pattern = p))) } ?: s.copy(pattern = p) }
+                },
+                pattern = settings.pattern(vm.folder),
+                onExportPaper = { on -> onUpdateSettings { it.copy(exportPaper = on) } },
                 onToggleSnap = { onUpdateSettings { s -> s.copy(snapToGrid = !s.snapToGrid) } },
                 onPaste = {
                     val cm = context.getSystemService(android.content.ClipboardManager::class.java)
@@ -504,14 +613,14 @@ private fun Editor(vm: EditorViewModel, state: EditorState, onBack: () -> Unit, 
                 },
                 onExportPng = {
                     scope.launch {
-                        val bytes = vm.exportPng(canvasDark) ?: return@launch
-                        share(context, vm.title + ".png", "image/png", bytes)
+                        val bytes = (if (settings.exportPaper) vm.exportPng(canvasDark, settings.paper(canvasDark, vm.folder), settings.pattern(vm.folder)) else vm.exportPng(canvasDark)) ?: return@launch
+                        shareFiles(context, listOf(vm.title + ".png" to bytes), "image/png")
                     }
                 },
                 onExportSvg = {
                     scope.launch {
                         val svg = vm.exportSvg() ?: return@launch
-                        share(context, vm.title + ".svg", "image/svg+xml", svg.encodeToByteArray())
+                        shareFiles(context, listOf(vm.title + ".svg" to svg.encodeToByteArray()), "image/svg+xml")
                     }
                 },
             )
@@ -552,7 +661,7 @@ private fun LinkDialog(initial: String, notes: suspend () -> List<String>, onDis
                     Text(
                         note.substringAfterLast('/'),
                         style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { text = "[[$note]]" }.padding(horizontal = 8.dp, vertical = 10.dp),
+                        modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable { text = "[[$note]]" }.padding(horizontal = 8.dp, vertical = 10.dp),
                     )
                 }
             }
@@ -605,20 +714,6 @@ private fun VersionHistorySheet(vm: EditorViewModel, onDismiss: () -> Unit, onRe
     }
 }
 
-private fun share(context: android.content.Context, name: String, mime: String, bytes: ByteArray) {
-    val dir = File(context.cacheDir, "exports").apply { mkdirs() }
-    dir.listFiles()?.forEach { it.delete() }
-    val file = File(dir, name.replace(Regex("""[\\/:*?"<>|]"""), "-"))
-    file.writeBytes(bytes)
-    val uri = FileProvider.getUriForFile(context, context.packageName + ".exports", file)
-    val intent = Intent(Intent.ACTION_SEND).apply {
-        type = mime
-        putExtra(Intent.EXTRA_STREAM, uri)
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    }
-    context.startActivity(Intent.createChooser(intent, null))
-}
-
 @Composable
 private fun SaveIndicator(status: SaveStatus, modifier: Modifier) {
     // Speaks up while saving or when something failed; "saved" flashes briefly
@@ -645,58 +740,8 @@ private fun SaveIndicator(status: SaveStatus, modifier: Modifier) {
 }
 
 @Composable
-private fun Toolbar(selected: Tool, onSelect: (Tool) -> Unit, vertical: Boolean) {
-    var shown by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { shown = true }
-    AnimatedVisibility(visible = shown, enter = fadeIn() + if (vertical) slideInHorizontally { -it / 2 } else slideInVertically { it }) {
-        Surface(shape = RoundedCornerShape(32.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 6.dp) {
-            val buttons = @Composable { Tool.entries.forEach { ToolButton(it, it == selected, vertical) { onSelect(it) } } }
-            if (vertical) Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { buttons() }
-            else Row(Modifier.padding(8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) { buttons() }
-        }
-    }
-}
-
-/** The selected tool stretches into a pill; springs give it a little bounce. Tapping it again opens its options. */
-@Composable
-private fun ToolButton(tool: Tool, selected: Boolean, vertical: Boolean, onClick: () -> Unit) {
-    val springy = spring<Dp>(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow)
-    val long by animateDpAsState(if (selected) 58.dp else 44.dp, springy, label = "length")
-    val container by animateColorAsState(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh, label = "container")
-    val content by animateColorAsState(if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant, label = "content")
-    val label = stringResource(tool.label)
-    Box(
-        Modifier
-            .then(if (vertical) Modifier.size(width = 48.dp, height = long) else Modifier.size(width = long, height = 48.dp))
-            .clip(RoundedCornerShape(24.dp))
-            .background(container)
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(tool.icon, contentDescription = label, tint = content)
-    }
-}
-
-@Composable
-private fun HistoryButtons(state: EditorState, vertical: Boolean) {
-    val undo = @Composable { IconButton(onClick = state::undo, enabled = state.canUndo) { Icon(Icons.AutoMirrored.Outlined.Undo, stringResource(R.string.editor_undo)) } }
-    val redo = @Composable { IconButton(onClick = state::redo, enabled = state.canRedo) { Icon(Icons.AutoMirrored.Outlined.Redo, stringResource(R.string.editor_redo)) } }
-    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 3.dp) {
-        if (vertical) Column { undo(); redo() } else Row { undo(); redo() }
-    }
-}
-
-@Composable
-private fun RoundButton(icon: ImageVector, label: String, onClick: () -> Unit) {
-    FilledTonalIconButton(onClick = onClick, modifier = Modifier.size(48.dp)) { Icon(icon, label) }
-}
-
-@Composable
-private fun BackButton(onBack: () -> Unit) = RoundButton(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.editor_back), onBack)
-
-@Composable
 private fun SelectionActions(state: EditorState, vertical: Boolean, onStyle: () -> Unit, redraw: () -> Unit, onCopy: () -> Unit, onText: () -> Unit, onLink: () -> Unit) {
-    Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.secondaryContainer, shadowElevation = 4.dp) {
+    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 8.dp, border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
         val sel = state.selectedElements
         val canWrite = sel.size == 1 && (sel[0].type in dev.martinvergara.pizarra.scene.ElementType.shapes || sel[0].isLinear)
         val canAlign = sel.filter { it.containerId == null }.map { it.groupIds.lastOrNull() ?: it.id }.distinct().size >= 2
@@ -778,7 +823,7 @@ private fun TextEditor(element: Element, onChange: (String) -> Unit, onDone: (St
                 modifier = Modifier.weight(1f).focusRequester(focus),
                 placeholder = { Text(stringResource(R.string.text_placeholder)) },
                 maxLines = 5,
-                shape = RoundedCornerShape(16.dp),
+                shape = MaterialTheme.shapes.large,
             )
             FilledIconButton(onClick = { onDone(value.text) }, modifier = Modifier.size(52.dp)) {
                 Icon(Icons.Outlined.Check, stringResource(R.string.action_done))
@@ -803,7 +848,9 @@ private fun EditorMenu(
     onRename: (String) -> Unit,
     onSelectAll: () -> Unit,
     onFit: () -> Unit,
-    onToggleGrid: () -> Unit,
+    onPattern: (Pattern) -> Unit,
+    pattern: Pattern,
+    onExportPaper: (Boolean) -> Unit,
     onToggleSnap: () -> Unit,
     onPaste: () -> Unit,
     onExportPng: () -> Unit,
@@ -813,7 +860,7 @@ private fun EditorMenu(
     var name by remember(title) { mutableStateOf(title) }
     val settings = LocalAppSettings.current
     ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.padding(bottom = 16.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             if (renaming) {
                 Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(name, { name = it }, Modifier.weight(1f), singleLine = true, label = { Text(stringResource(R.string.menu_rename)) })
@@ -833,10 +880,18 @@ private fun EditorMenu(
             if (hasLocked) MenuItem(stringResource(R.string.menu_unlock_all)) { onUnlockAll(); onDismiss() }
             MenuItem(stringResource(R.string.menu_rename)) { renaming = true }
             MenuItem(stringResource(R.string.menu_export_png)) { onExportPng(); onDismiss() }
+            Row(
+                Modifier.fillMaxWidth().toggleable(settings.exportPaper, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = onExportPaper).padding(start = 40.dp, end = 24.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(stringResource(R.string.menu_export_paper), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                androidx.compose.material3.Switch(settings.exportPaper, null, Modifier.padding(vertical = 8.dp))
+            }
             MenuItem(stringResource(R.string.menu_export_svg)) { onExportSvg(); onDismiss() }
             MenuItem(stringResource(R.string.menu_select_all)) { onSelectAll(); onDismiss() }
             MenuItem(stringResource(R.string.menu_fit)) { onFit(); onDismiss() }
-            MenuItem(stringResource(if (settings.grid) R.string.menu_hide_grid else R.string.menu_show_grid)) { onToggleGrid(); onDismiss() }
+            Text(stringResource(R.string.style_pattern), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 24.dp, top = 14.dp, bottom = 8.dp))
+            Segments(Pattern.entries, pattern, { stringResource(it.label) }, Modifier.padding(horizontal = 24.dp), onPattern)
             MenuItem(stringResource(if (settings.snapToGrid) R.string.menu_snap_off else R.string.menu_snap_on)) { onToggleSnap(); onDismiss() }
             Text(
                 stringResource(R.string.menu_gestures),

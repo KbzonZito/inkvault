@@ -2,7 +2,6 @@ package dev.martinvergara.pizarra.settings
 
 import android.content.Context
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.graphics.Color
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
@@ -10,6 +9,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import dev.martinvergara.pizarra.editor.PenKind
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -18,16 +18,6 @@ enum class ThemeMode { System, Light, Dark }
 
 /** Hand that holds the pen. The tool buttons go on the other side, near the free hand. */
 enum class Hand { Right, Left }
-
-/** Accent colors offered when wallpaper colors are off (or not available before Android 12). */
-enum class Accent(val seed: Color) {
-    Ink(Color(0xFF2E3192)),
-    Teal(Color(0xFF00897B)),
-    Crimson(Color(0xFFC62828)),
-    Amber(Color(0xFFF9A825)),
-    Violet(Color(0xFF7E57C2)),
-    Graphite(Color(0xFF546E7A)),
-}
 
 /** Who draws: with Auto, fingers draw until a pen touches the screen, then fingers only move the canvas. */
 enum class StylusMode { Auto, PenOnly, TouchDraws }
@@ -44,30 +34,86 @@ enum class PressureCurve(val gamma: Float) { Soft(0.6f), Normal(1f), Firm(1.6f) 
 /** Gallery order. */
 enum class GallerySort { Recent, Opened, Name, Oldest }
 
-/** A saved pen: kind (pen or highlighter), color and width, one tap away in the pen options. */
-data class PenPreset(val highlighter: Boolean, val color: String, val width: Double) {
-    fun encode() = "${if (highlighter) "h" else "p"}|$color|$width"
+/** A saved pen: kind, color and width. The first ones stand in the tool bar, the rest in its options. */
+data class PenPreset(val kind: PenKind, val color: String, val width: Double) {
+    fun encode() = "${codes.getValue(kind)}|$color|$width"
 
     companion object {
+        private val codes = mapOf(PenKind.Pen to "p", PenKind.Pencil to "l", PenKind.Highlighter to "h")
+
+        const val MAX = 8
+
+        /** The widths a pen can have. */
+        val widths = listOf(0.5, 1.0, 2.0, 4.0)
+
         fun decode(s: String): PenPreset? {
             val parts = s.split('|')
             if (parts.size != 3) return null
-            return PenPreset(parts[0] == "h", parts[1], parts[2].toDoubleOrNull() ?: return null)
+            val kind = codes.entries.firstOrNull { it.value == parts[0] }?.key ?: PenKind.Pen
+            return PenPreset(kind, parts[1], parts[2].toDoubleOrNull() ?: return null)
         }
 
         val defaults = listOf(
-            PenPreset(false, "#1e1e1e", 1.0),
-            PenPreset(false, "#1971c2", 1.0),
-            PenPreset(false, "#e03131", 1.0),
-            PenPreset(true, "#fab005", 4.0),
+            PenPreset(PenKind.Pen, "#1e1e1e", 1.0),
+            PenPreset(PenKind.Pencil, "#1971c2", 1.0),
+            PenPreset(PenKind.Highlighter, "#fab005", 4.0),
+            PenPreset(PenKind.Pen, "#e03131", 1.0),
+            PenPreset(PenKind.Pen, "#2f9e44", 2.0),
         )
+
+        /** What earlier versions stored without anyone choosing it. */
+        private const val OLD_DEFAULTS = "p|#1e1e1e|1.0;p|#1971c2|1.0;p|#e03131|1.0;h|#fab005|4.0"
+
+        /** There is always at least one pen: the tool bar needs something to hold. */
+        fun decodeList(s: String?): List<PenPreset> =
+            if (s == null || s == OLD_DEFAULTS) defaults
+            else s.split(';').filter { it.isNotBlank() }.mapNotNull(::decode).ifEmpty { defaults }
+    }
+}
+
+/** Pens that are used together: some for notes, others for diagrams. */
+data class PenSet(val name: String, val pens: List<PenPreset>) {
+    companion object {
+        const val MAX = 4
+
+        /** The first set is whatever the user already had. */
+        val defaults = listOf(
+            PenSet("", PenPreset.defaults),
+            PenSet("", listOf(
+                PenPreset(PenKind.Pencil, "#1e1e1e", 1.0),
+                PenPreset(PenKind.Pencil, "#1971c2", 2.0),
+                PenPreset(PenKind.Pencil, "#e03131", 2.0),
+                PenPreset(PenKind.Highlighter, "#b2f2bb", 4.0),
+            )),
+        )
+
+        fun encodeAll(sets: List<PenSet>) = sets.joinToString("\n") { s -> plainName(s.name) + "\t" + s.pens.joinToString(";") { it.encode() } }
+
+        fun decodeAll(s: String?): List<PenSet> =
+            if (s == null) defaults
+            else s.split('\n').filter { '\t' in it }.map { PenSet(it.substringBefore('\t'), PenPreset.decodeList(it.substringAfter('\t'))) }.ifEmpty { defaults }
     }
 }
 
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.System,
-    val dynamicColor: Boolean = true,
-    val accent: Accent = Accent.Ink,
+    val ink: Ink = Ink.Blue,
+    val dayPaper: Paper = Paper.White,
+    val nightPaper: Paper = Paper.Night,
+    val pattern: Pattern = Pattern.Dots,
+    val corners: Corners = Corners.Soft,
+    val titles: Titles = Titles.Clean,
+    val galleryView: GalleryView = GalleryView.Featured,
+    /** The active tab shows its name, or only its icon. */
+    val dockLabels: Boolean = true,
+    val dockSide: DockSide = DockSide.Bottom,
+    /** Looks saved by the user, newest first. */
+    val savedLooks: List<SavedLook> = emptyList(),
+    /** The bar steps aside while the gallery scrolls down. */
+    val dockAutoHide: Boolean = false,
+    val gallerySize: GallerySize = GallerySize.Medium,
+    /** Folders with a paper of their own, by path inside the vault. */
+    val folderPapers: Map<String, FolderPaper> = emptyMap(),
     val hand: Hand = Hand.Right,
     val haptics: Boolean = true,
     val vaultUri: String? = null,
@@ -77,13 +123,18 @@ data class AppSettings(
     val stylusMode: StylusMode = StylusMode.Auto,
     val penButton: PenButton = PenButton.Eraser,
     val canvasTheme: CanvasTheme = CanvasTheme.FollowApp,
-    val grid: Boolean = true,
     val autoHideUi: Boolean = true,
     val exportSvg: Boolean = false,
     val onboarded: Boolean = false,
     val shapeRecognition: Boolean = true,
     val snapToGrid: Boolean = false,
+    /** The pens in the bar: those of the set in use. */
     val penPresets: List<PenPreset> = PenPreset.defaults,
+    /** Every set. The one in use may be out of date here: [penPresets] has its pens. */
+    val penSets: List<PenSet> = PenSet.defaults,
+    val penSet: Int = 0,
+    /** Shared pictures carry the paper and its pattern. */
+    val exportPaper: Boolean = false,
     val gallerySort: GallerySort = GallerySort.Recent,
     /** Drawings pinned to the top of the gallery, by uri. */
     val pinned: Set<String> = emptySet(),
@@ -100,7 +151,44 @@ data class AppSettings(
     val drawingsCreated: Int = 0,
     /** The support card was shown and answered; it never comes back. */
     val supportCardDone: Boolean = false,
-)
+) {
+    val look get() = Look(ink, dayPaper, nightPaper, pattern, corners, titles, themeMode)
+
+    fun with(l: Look) = copy(
+        ink = l.ink, dayPaper = l.dayPaper, nightPaper = l.nightPaper, pattern = l.pattern,
+        corners = l.corners, titles = l.titles, themeMode = l.theme,
+    )
+
+    /** The paper of a drawing in [folder], or the general one. */
+    fun paper(dark: Boolean, folder: String? = null): Paper {
+        val own = folder?.let { folderPapers[it] }
+        return if (dark) own?.night ?: nightPaper else own?.day ?: dayPaper
+    }
+
+    fun pattern(folder: String?): Pattern = folder?.let { folderPapers[it] }?.pattern ?: pattern
+
+    /** [penSets] with the pens in the bar put back in their set. */
+    val currentPenSets get() = penSets.mapIndexed { i, s -> if (i == penSet) s.copy(pens = penPresets) else s }
+
+    fun withPenSet(i: Int): AppSettings {
+        val sets = currentPenSets
+        val next = sets.getOrNull(i) ?: return this
+        return copy(penSets = sets, penSet = i, penPresets = next.pens)
+    }
+
+    /** A new set starts as a copy of the one in use. */
+    fun addPenSet(): AppSettings =
+        if (penSets.size >= PenSet.MAX) this else copy(penSets = currentPenSets + PenSet("", penPresets), penSet = penSets.size)
+
+    fun renamePenSet(i: Int, name: String) = copy(penSets = currentPenSets.mapIndexed { j, s -> if (i == j) s.copy(name = plainName(name)) else s })
+
+    fun removePenSet(i: Int): AppSettings {
+        if (penSets.size < 2 || i !in penSets.indices) return this
+        val left = currentPenSets.filterIndexed { j, _ -> j != i }
+        val now = when { penSet > i -> penSet - 1; penSet == i -> 0; else -> penSet }
+        return copy(penSets = left, penSet = now, penPresets = left[now].pens)
+    }
+}
 
 val LocalAppSettings = staticCompositionLocalOf { AppSettings() }
 
@@ -109,6 +197,24 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(na
 class SettingsRepository(private val context: Context) {
     private object Keys {
         val theme = stringPreferencesKey("theme")
+        val ink = stringPreferencesKey("ink")
+        val dayPaper = stringPreferencesKey("day_paper")
+        val nightPaper = stringPreferencesKey("night_paper")
+        val pattern = stringPreferencesKey("pattern")
+        val corners = stringPreferencesKey("corners")
+        val titles = stringPreferencesKey("titles")
+        val galleryView = stringPreferencesKey("gallery_view")
+        val dockLabels = booleanPreferencesKey("dock_labels")
+        val dockSide = stringPreferencesKey("dock_side")
+        val savedLooks = stringPreferencesKey("saved_looks")
+        val dockAutoHide = booleanPreferencesKey("dock_auto_hide")
+        val gallerySize = stringPreferencesKey("gallery_size")
+        val folderPapers = stringPreferencesKey("folder_papers")
+        val penSets = stringPreferencesKey("pen_sets")
+        val penSet = androidx.datastore.preferences.core.intPreferencesKey("pen_set")
+        val exportPaper = booleanPreferencesKey("export_paper")
+
+        // Up to 1.0: read once, to choose the ink and the pattern
         val dynamicColor = booleanPreferencesKey("dynamic_color")
         val accent = stringPreferencesKey("accent")
         val hand = stringPreferencesKey("hand")
@@ -148,10 +254,25 @@ class SettingsRepository(private val context: Context) {
 
     private fun read(p: Preferences): AppSettings {
         val d = AppSettings()
+        val penSets = PenSet.decodeAll(p[Keys.penSets])
         return AppSettings(
             themeMode = p[Keys.theme].toEnum(d.themeMode),
-            dynamicColor = p[Keys.dynamicColor] ?: d.dynamicColor,
-            accent = p[Keys.accent].toEnum(d.accent),
+            ink = p[Keys.ink].toEnum(LookMigration.ink(p[Keys.dynamicColor], p[Keys.accent])),
+            dayPaper = p[Keys.dayPaper].toEnum(d.dayPaper).takeIf { !it.night } ?: d.dayPaper,
+            nightPaper = p[Keys.nightPaper].toEnum(d.nightPaper).takeIf { it.night } ?: d.nightPaper,
+            pattern = p[Keys.pattern].toEnum(LookMigration.pattern(p[Keys.grid])),
+            corners = p[Keys.corners].toEnum(d.corners),
+            titles = p[Keys.titles].toEnum(d.titles),
+            galleryView = p[Keys.galleryView].toEnum(d.galleryView),
+            dockLabels = p[Keys.dockLabels] ?: d.dockLabels,
+            dockSide = p[Keys.dockSide].toEnum(d.dockSide),
+            savedLooks = p[Keys.savedLooks]?.split(';')?.mapNotNull(SavedLook::decode) ?: d.savedLooks,
+            dockAutoHide = p[Keys.dockAutoHide] ?: d.dockAutoHide,
+            gallerySize = p[Keys.gallerySize].toEnum(d.gallerySize),
+            folderPapers = FolderPaper.decodeAll(p[Keys.folderPapers]),
+            penSets = penSets,
+            penSet = (p[Keys.penSet] ?: 0).coerceIn(penSets.indices),
+            exportPaper = p[Keys.exportPaper] ?: d.exportPaper,
             hand = p[Keys.hand].toEnum(d.hand),
             haptics = p[Keys.haptics] ?: d.haptics,
             vaultUri = p[Keys.vaultUri],
@@ -161,13 +282,12 @@ class SettingsRepository(private val context: Context) {
             stylusMode = p[Keys.stylusMode].toEnum(d.stylusMode),
             penButton = p[Keys.penButton].toEnum(d.penButton),
             canvasTheme = p[Keys.canvasTheme].toEnum(d.canvasTheme),
-            grid = p[Keys.grid] ?: d.grid,
             autoHideUi = p[Keys.autoHideUi] ?: d.autoHideUi,
             exportSvg = p[Keys.exportSvg] ?: d.exportSvg,
             onboarded = p[Keys.onboarded] ?: d.onboarded,
             shapeRecognition = p[Keys.shapeRecognition] ?: d.shapeRecognition,
             snapToGrid = p[Keys.snapToGrid] ?: d.snapToGrid,
-            penPresets = p[Keys.penPresets]?.let { v -> v.split(';').filter { it.isNotBlank() }.mapNotNull(PenPreset::decode) } ?: d.penPresets,
+            penPresets = PenPreset.decodeList(p[Keys.penPresets]),
             gallerySort = p[Keys.gallerySort].toEnum(d.gallerySort),
             pinned = p[Keys.pinned] ?: d.pinned,
             penDoubleUndo = p[Keys.penDoubleUndo] ?: d.penDoubleUndo,
@@ -182,8 +302,23 @@ class SettingsRepository(private val context: Context) {
 
     private fun write(p: MutablePreferences, s: AppSettings) {
         p[Keys.theme] = s.themeMode.name
-        p[Keys.dynamicColor] = s.dynamicColor
-        p[Keys.accent] = s.accent.name
+        p[Keys.ink] = s.ink.name
+        p[Keys.dayPaper] = s.dayPaper.name
+        p[Keys.nightPaper] = s.nightPaper.name
+        p[Keys.pattern] = s.pattern.name
+        p[Keys.corners] = s.corners.name
+        p[Keys.titles] = s.titles.name
+        p[Keys.galleryView] = s.galleryView.name
+        p[Keys.dockLabels] = s.dockLabels
+        p[Keys.dockSide] = s.dockSide.name
+        p[Keys.savedLooks] = s.savedLooks.joinToString(";") { it.encode() }
+        p[Keys.dockAutoHide] = s.dockAutoHide
+        p[Keys.gallerySize] = s.gallerySize.name
+        p[Keys.folderPapers] = FolderPaper.encodeAll(s.folderPapers)
+        p[Keys.penSets] = PenSet.encodeAll(s.penSets)
+        p[Keys.penSet] = s.penSet
+        p[Keys.exportPaper] = s.exportPaper
+        for (old in listOf(Keys.dynamicColor, Keys.accent, Keys.grid)) p.remove(old)
         p[Keys.hand] = s.hand.name
         p[Keys.haptics] = s.haptics
         if (s.vaultUri != null) p[Keys.vaultUri] = s.vaultUri else p.remove(Keys.vaultUri)
@@ -193,7 +328,6 @@ class SettingsRepository(private val context: Context) {
         p[Keys.stylusMode] = s.stylusMode.name
         p[Keys.penButton] = s.penButton.name
         p[Keys.canvasTheme] = s.canvasTheme.name
-        p[Keys.grid] = s.grid
         p[Keys.autoHideUi] = s.autoHideUi
         p[Keys.exportSvg] = s.exportSvg
         p[Keys.onboarded] = s.onboarded
@@ -214,7 +348,7 @@ class SettingsRepository(private val context: Context) {
     /** Settings worth carrying to another device, as JSON (no vault, recents or pins: those are per device). */
     suspend fun exportJson(): String {
         val p = context.dataStore.data.first()
-        val skip = setOf(Keys.vaultUri.name, Keys.vaultName.name, Keys.recent.name, Keys.pinned.name, Keys.firstUse.name, Keys.drawingsCreated.name, Keys.supportCardDone.name, Keys.onboarded.name)
+        val skip = setOf(Keys.vaultUri.name, Keys.vaultName.name, Keys.recent.name, Keys.pinned.name, Keys.folderPapers.name, Keys.firstUse.name, Keys.drawingsCreated.name, Keys.supportCardDone.name, Keys.onboarded.name)
         val map = p.asMap().filterKeys { it.name !in skip }.mapNotNull { (k, v) ->
             val value = when (v) {
                 is Boolean -> kotlinx.serialization.json.JsonPrimitive(v)
@@ -236,6 +370,9 @@ class SettingsRepository(private val context: Context) {
         val values = root["settings"] as? kotlinx.serialization.json.JsonObject ?: return false
         val current = context.dataStore.data.first().asMap().keys.associateBy { it.name }
         context.dataStore.edit { p ->
+            // A file from 1.0 has no ink or pattern: let its accent and grid choose them
+            if (Keys.ink.name !in values) p.remove(Keys.ink)
+            if (Keys.pattern.name !in values) p.remove(Keys.pattern)
             for ((name, v) in values) {
                 val prim = v as? kotlinx.serialization.json.JsonPrimitive ?: continue
                 val known = current[name]

@@ -7,10 +7,13 @@ import android.graphics.ColorMatrixColorFilter
 import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
 import android.graphics.Typeface
 import androidx.core.content.res.ResourcesCompat
 import dev.martinvergara.pizarra.R
+import dev.martinvergara.pizarra.settings.Paper
 import dev.martinvergara.pizarra.scene.Element
 import dev.martinvergara.pizarra.scene.ElementType
 import dev.martinvergara.pizarra.scene.FontFamily
@@ -73,6 +76,16 @@ class SceneRenderer(private val fonts: Fonts) {
         set(value) {
             if (field != value) { field = value; cache.clear() }
         }
+    /**
+     * The paper to show plain drawings on, or null for the file's own white (exports). Only what
+     * is on screen changes: nothing here is written to the drawing.
+     */
+    var paper: Paper? = null
+        set(value) {
+            if (field != value) { field = value; cache.clear() }
+        }
+    /** Leave the background out (gallery thumbnails: the card brings the paper). */
+    var transparent = false
     var images: ImageSource = ImageSource { null }
 
     private class Built(val key: Any, val paths: List<Pair<Path, Paint>>)
@@ -87,9 +100,36 @@ class SceneRenderer(private val fonts: Fonts) {
         return if (dark) Colors.darken(c) else c
     }
 
+    /**
+     * Color of strokes and text. On night papers, the ones that would get lost (orange on
+     * blueprint) are lightened just enough to be seen.
+     */
+    fun strokeColor(css: String?): Int {
+        val c = color(css)
+        return if (dark && paper != null && (c ushr 24) != 0) Contrast.ensure(c, NIGHT_SHEETS, 3.0, 0xFFFFFFFF.toInt()) else c
+    }
+
+    /** Color of a pen stroke: highlighters glow on night papers instead of turning brown. */
+    fun penColor(css: String?, opacity: Double): Int =
+        if (dark && paper != null && opacity <= HIGHLIGHT) Contrast.glow(Colors.parse(css)) else strokeColor(css)
+
+    /** How opaque a pen stroke looks here, 0 to 1: highlighters need a little more on night paper. */
+    fun penOpacity(opacity: Double): Double =
+        (opacity / 100.0) * if (dark && paper != null && opacity <= HIGHLIGHT) 1.25 else 1.0
+
+    /** The drawing has no background color of its own, so it shows on the user's paper. */
+    fun isPlain(scene: Scene): Boolean {
+        val css = (scene.appState["viewBackgroundColor"] as? JsonPrimitive)?.content ?: return true
+        return Colors.parse(css) == 0xFFFFFFFF.toInt()
+    }
+
     fun background(scene: Scene): Int {
-        val css = (scene.appState["viewBackgroundColor"] as? JsonPrimitive)?.content ?: "#ffffff"
-        return color(css)
+        val p = paper
+        if (isPlain(scene)) {
+            if (transparent) return 0
+            if (p != null) return p.sheet
+        }
+        return color((scene.appState["viewBackgroundColor"] as? JsonPrimitive)?.content ?: "#ffffff")
     }
 
     /** Forget cached shapes for elements no longer in the scene. */
@@ -125,10 +165,15 @@ class SceneRenderer(private val fonts: Fonts) {
 
     /** Canvas color behind arrow labels, so the arrow does not run through the words. */
     var labelBackground: Int = 0xFFFFFFFF.toInt()
+        set(value) {
+            // Hollow arrowheads are filled with it
+            if (field != value) { field = value; cache.clear() }
+        }
     private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val clear = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
 
     fun drawElement(canvas: Canvas, e: Element, alphaFactor: Float = 1f, container: Element? = null) {
-        val opacity = (e.opacity / 100.0).toFloat().coerceIn(0f, 1f) * alphaFactor
+        val opacity = (if (e.isFreedraw) penOpacity(e.opacity) else e.opacity / 100.0).toFloat().coerceIn(0f, 1f) * alphaFactor
         if (opacity <= 0f) return
         val c = e.center()
         canvas.save()
@@ -144,6 +189,7 @@ class SceneRenderer(private val fonts: Fonts) {
             ElementType.TEXT -> {
                 if (container != null && container.isLinear) {
                     labelPaint.color = labelBackground
+                    labelPaint.xfermode = if (labelBackground == 0) clear else null
                     val pad = 4f
                     canvas.drawRoundRect(-pad, -pad, e.width.toFloat() + pad, e.height.toFloat() + pad, 6f, 6f, labelPaint)
                 }
@@ -162,12 +208,12 @@ class SceneRenderer(private val fonts: Fonts) {
     private data class ShapeKey(
         val type: String, val w: Double, val h: Double, val points: List<Vec>, val pressures: List<Float>,
         val stroke: String, val bg: String, val fill: String, val sw: Double, val style: String, val rough: Double,
-        val seed: Int, val roundness: Roundness?, val sa: String?, val ea: String?, val sim: Boolean, val last: Boolean,
+        val seed: Int, val roundness: Roundness?, val sa: String?, val ea: String?, val sim: Boolean, val last: Boolean, val highlight: Boolean,
     )
 
     private fun keyOf(e: Element) = ShapeKey(
         e.type, e.width, e.height, e.points, e.pressures, e.strokeColor, e.backgroundColor, e.fillStyle, e.strokeWidth,
-        e.strokeStyle, e.roughness, e.seed, e.roundness, e.startArrowhead, e.endArrowhead, e.simulatePressure, e.hasLastCommittedPoint,
+        e.strokeStyle, e.roughness, e.seed, e.roundness, e.startArrowhead, e.endArrowhead, e.simulatePressure, e.hasLastCommittedPoint, e.isFreedraw && e.opacity <= HIGHLIGHT,
     )
 
     private fun built(e: Element): Built {
@@ -179,13 +225,13 @@ class SceneRenderer(private val fonts: Fonts) {
     }
 
     private fun buildPaths(e: Element): List<Pair<Path, Paint>> {
-        val shape = ShapeBuilder.build(e, if (dark) "#121212" else "#ffffff")
+        val shape = ShapeBuilder.build(e, CANVAS)
         val out = ArrayList<Pair<Path, Paint>>()
         // Freedraw: a closed loop gets its rough fill first, then the stroke outline
         for (d in shape.drawables) out.addAll(drawablePaths(d))
         shape.freedrawOutline?.let { outline ->
             if (outline.isNotEmpty()) {
-                val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = color(e.strokeColor) }
+                val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = penColor(e.strokeColor, e.opacity) }
                 out.add(freedrawPath(outline) to paint)
             }
         }
@@ -205,13 +251,16 @@ class SceneRenderer(private val fonts: Fonts) {
                 OpSetType.Path -> {
                     if (o.stroke == "none") continue
                     paint.style = Paint.Style.STROKE
-                    paint.color = color(o.stroke)
+                    paint.color = strokeColor(o.stroke)
                     paint.strokeWidth = o.strokeWidth.toFloat()
                     o.strokeLineDash?.let { dash -> paint.pathEffect = DashPathEffect(dash.map { it.toFloat() }.toFloatArray(), 0f) }
                 }
                 OpSetType.FillPath -> {
                     paint.style = Paint.Style.FILL
-                    paint.color = color(o.fill)
+                    if (o.fill == CANVAS) {
+                        paint.color = labelBackground
+                        if (labelBackground == 0) paint.xfermode = clear
+                    } else paint.color = color(o.fill)
                     path.fillType = if (d.shape == "curve" || d.shape == "polygon" || d.shape == "path") Path.FillType.EVEN_ODD else Path.FillType.WINDING
                 }
                 OpSetType.FillSketch -> {
@@ -228,6 +277,12 @@ class SceneRenderer(private val fonts: Fonts) {
     }
 
     companion object {
+        /** Stands for "whatever is behind the drawing" as a fill color. */
+        private const val CANVAS = "canvas"
+        /** Pen strokes this see-through are highlighters. */
+        private const val HIGHLIGHT = 60.0
+        private val NIGHT_SHEETS = Paper.nights.map { it.sheet }
+
         fun opsToPath(ops: List<Op>): Path {
             val path = Path()
             for (op in ops) {
@@ -273,7 +328,7 @@ class SceneRenderer(private val fonts: Fonts) {
     fun textPaintFor(e: Element): Paint = textPaint.apply {
         typeface = fonts.typeface(e.fontFamily)
         textSize = e.fontSize.toFloat()
-        color = color(e.strokeColor)
+        color = strokeColor(e.strokeColor)
         textAlign = when (e.textAlign) {
             "center" -> Paint.Align.CENTER
             "right" -> Paint.Align.RIGHT

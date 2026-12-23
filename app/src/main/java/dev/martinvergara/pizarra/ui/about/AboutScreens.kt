@@ -69,7 +69,7 @@ private fun Page(@StringRes title: Int, onBack: () -> Unit, content: @Composable
 
 @Composable
 private fun Card(title: String, content: @Composable () -> Unit) {
-    Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
+    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
             content()
@@ -90,6 +90,9 @@ private fun Entry(@StringRes what: Int, @StringRes how: Int) {
 fun HelpScreen(onBack: () -> Unit) = Page(R.string.help_title, onBack) {
     Card(stringResource(R.string.help_pen)) {
         Entry(R.string.help_pen_draw, R.string.help_pen_draw_how)
+        Entry(R.string.help_pen_yours, R.string.help_pen_yours_how)
+        Entry(R.string.help_pen_width, R.string.help_pen_width_how)
+        Entry(R.string.help_pen_ruler, R.string.help_pen_ruler_how)
         Entry(R.string.help_pen_shape, R.string.help_pen_shape_how)
         Entry(R.string.help_pen_button, R.string.help_pen_button_how)
         Entry(R.string.help_pen_double, R.string.help_pen_double_how)
@@ -134,9 +137,9 @@ private val licenses = listOf(
     License("perfect-freehand", "https://github.com/steveruizok/perfect-freehand", "Copyright (c) 2021 Stephen Ruiz Ltd", R.raw.license_mit, "MIT"),
     License("lz-string", "https://github.com/pieroxy/lz-string", "Copyright (c) 2013 pieroxy", R.raw.license_mit, "MIT"),
     License("Virgil & Excalifont", "https://github.com/excalidraw/excalidraw", "Copyright (c) Excalidraw", R.raw.license_ofl, "SIL Open Font License 1.1"),
+    License("Hanken Grotesk", "https://github.com/marcologous/hanken-grotesk", "Copyright 2021 The Hanken Grotesk Project Authors", R.raw.license_ofl, "SIL Open Font License 1.1"),
     License("AndroidX, Jetpack Compose, Material 3, Ink", "https://developer.android.com/jetpack", "Copyright The Android Open Source Project", R.raw.license_apache, "Apache 2.0"),
     License("Kotlin & kotlinx", "https://kotlinlang.org", "Copyright JetBrains s.r.o. and contributors", R.raw.license_apache, "Apache 2.0"),
-    License("MaterialKolor", "https://github.com/jordond/MaterialKolor", "Copyright Jordon de Hoog", R.raw.license_mit, "MIT"),
 )
 
 /** Open source licenses: the notices the MIT and OFL licenses ask to ship with the app. */
@@ -146,8 +149,8 @@ fun LicensesScreen(onBack: () -> Unit) = Page(R.string.licenses_title, onBack) {
     val context = LocalContext.current
     for (lib in licenses) {
         var open by remember { mutableStateOf(false) }
-        Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
-            Column(Modifier.clip(RoundedCornerShape(24.dp)).clickable { open = !open }.padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
+            Column(Modifier.clip(MaterialTheme.shapes.large).clickable { open = !open }.padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(lib.name, style = MaterialTheme.typography.titleMedium)
                 Text("${lib.kind} · ${lib.notice}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(lib.url, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)

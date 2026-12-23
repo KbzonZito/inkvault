@@ -90,7 +90,6 @@ dependencies {
     implementation(libs.compose.material3)
     implementation(libs.compose.icons.extended)
     implementation(libs.kotlinx.serialization.json)
-    implementation(libs.material.kolor)
     implementation(libs.ink.authoring)
     implementation(libs.ink.brush)
     implementation(libs.ink.geometry)

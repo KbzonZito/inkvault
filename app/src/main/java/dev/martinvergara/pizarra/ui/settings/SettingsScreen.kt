@@ -1,5 +1,7 @@
 package dev.martinvergara.pizarra.ui.settings
 
+import dev.martinvergara.pizarra.ui.components.rememberVaultPicker
+import dev.martinvergara.pizarra.ui.components.Segments
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -56,7 +58,6 @@ import androidx.compose.ui.unit.dp
 import androidx.core.os.LocaleListCompat
 import dev.martinvergara.pizarra.BuildConfig
 import dev.martinvergara.pizarra.R
-import dev.martinvergara.pizarra.settings.Accent
 import dev.martinvergara.pizarra.settings.AppSettings
 import dev.martinvergara.pizarra.settings.Hand
 import dev.martinvergara.pizarra.settings.StylusMode
@@ -66,7 +67,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import dev.martinvergara.pizarra.settings.LocalAppSettings
 import dev.martinvergara.pizarra.settings.ThemeMode
 import dev.martinvergara.pizarra.ui.components.rememberTick
-import dev.martinvergara.pizarra.ui.theme.supportsDynamicColor
 import kotlinx.coroutines.launch
 
 @Composable
@@ -107,37 +107,42 @@ fun SettingsScreen(onBack: () -> Unit, onUpdate: ((AppSettings) -> AppSettings) 
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Spacer(Modifier.height(24.dp))
-            Section(stringResource(R.string.settings_appearance)) {
-                Label(stringResource(R.string.settings_theme))
-                Choice(
-                    options = ThemeMode.entries,
-                    selected = settings.themeMode,
-                    label = {
-                        when (it) {
-                            ThemeMode.System -> R.string.theme_system
-                            ThemeMode.Light -> R.string.theme_light
-                            ThemeMode.Dark -> R.string.theme_dark
-                        }.let { id -> stringResource(id) }
-                    },
-                    onSelect = { mode -> update { s -> s.copy(themeMode = mode) } },
+            // The page opens at its end: what is used most goes last, nearest to the thumb
+            Section(stringResource(R.string.settings_about)) {
+                Text(stringResource(R.string.settings_version, BuildConfig.VERSION_NAME))
+                Text(
+                    stringResource(R.string.settings_source),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (supportsDynamicColor) {
-                    SwitchRow(
-                        title = stringResource(R.string.settings_dynamic_color),
-                        summary = stringResource(R.string.settings_dynamic_color_summary),
-                        checked = settings.dynamicColor,
-                        onChange = { on -> update { s -> s.copy(dynamicColor = on) } },
-                    )
-                }
-                AnimatedVisibility(
-                    visible = !settings.dynamicColor || !supportsDynamicColor,
-                    enter = expandVertically() + fadeIn(),
-                    exit = shrinkVertically() + fadeOut(),
-                ) {
-                    Column {
-                        Label(stringResource(R.string.settings_accent))
-                        AccentPicker(settings.accent) { accent -> update { s -> s.copy(accent = accent) } }
+                Text(stringResource(R.string.settings_privacy), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.material3.FilledTonalButton(onClick = { uriHandler.openUri("https://ko-fi.com/kbzonzito") }) {
+                        Text(stringResource(R.string.settings_support))
                     }
+                    androidx.compose.material3.TextButton(onClick = { uriHandler.openUri("https://github.com/KbzonZito/inkvault") }) {
+                        Text("GitHub")
+                    }
+                }
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.material3.TextButton(onClick = onOpenHelp) { Text(stringResource(R.string.help_title)) }
+                    androidx.compose.material3.TextButton(onClick = onOpenLicenses) { Text(stringResource(R.string.licenses_title)) }
+                    androidx.compose.material3.TextButton(onClick = { uriHandler.openUri(dev.martinvergara.pizarra.CrashLog.ISSUES_URL) }) { Text(stringResource(R.string.settings_report)) }
+                    androidx.compose.material3.TextButton(onClick = {
+                        val cm = context.getSystemService(android.content.ClipboardManager::class.java)
+                        cm.setPrimaryClip(android.content.ClipData.newPlainText("Inkvault", dev.martinvergara.pizarra.CrashLog.diagnostics(context)))
+                        if (android.os.Build.VERSION.SDK_INT < 33) toast(R.string.info_copied)
+                    }) { Text(stringResource(R.string.settings_diagnostics)) }
+                }
+                Text(stringResource(R.string.settings_not_affiliated), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+
+            Section(stringResource(R.string.settings_data)) {
+                Text(stringResource(R.string.settings_data_summary), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.material3.FilledTonalButton(onClick = { exportSettings.launch("Inkvault settings.json") }) { Text(stringResource(R.string.settings_export)) }
+                    androidx.compose.material3.TextButton(onClick = { importSettings.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }) { Text(stringResource(R.string.settings_import)) }
                 }
             }
 
@@ -145,63 +150,39 @@ fun SettingsScreen(onBack: () -> Unit, onUpdate: ((AppSettings) -> AppSettings) 
                 LanguageChoice(tick)
             }
 
-            Section(stringResource(R.string.settings_hand)) {
-                Text(
-                    stringResource(R.string.settings_hand_summary),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            Section(stringResource(R.string.settings_canvas)) {
+                Label(stringResource(R.string.settings_canvas_theme))
                 Choice(
-                    options = Hand.entries,
-                    selected = settings.hand,
-                    label = { stringResource(if (it == Hand.Right) R.string.hand_right else R.string.hand_left) },
-                    onSelect = { hand -> update { s -> s.copy(hand = hand) } },
+                    options = CanvasTheme.entries,
+                    selected = settings.canvasTheme,
+                    label = {
+                        stringResource(
+                            when (it) {
+                                CanvasTheme.FollowApp -> R.string.canvas_follow
+                                CanvasTheme.Light -> R.string.theme_light
+                                CanvasTheme.Dark -> R.string.theme_dark
+                            },
+                        )
+                    },
+                    onSelect = { t -> update { s -> s.copy(canvasTheme = t) } },
                 )
                 SwitchRow(
-                    title = stringResource(R.string.settings_haptics),
-                    summary = stringResource(R.string.settings_haptics_summary),
-                    checked = settings.haptics,
-                    onChange = { on -> onUpdate { s -> s.copy(haptics = on) } },
-                )
-            }
-
-            Section(stringResource(R.string.settings_vault)) {
-                val pickVault = dev.martinvergara.pizarra.ui.gallery.rememberVaultPicker(onUpdate)
-                Text(
-                    settings.vaultName?.let { stringResource(R.string.settings_vault_connected, it) } ?: stringResource(R.string.settings_vault_none),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    androidx.compose.material3.FilledTonalButton(onClick = pickVault) {
-                        Text(stringResource(if (settings.vaultUri == null) R.string.gallery_connect_vault else R.string.settings_vault_change))
-                    }
-                    if (settings.vaultUri != null) {
-                        androidx.compose.material3.TextButton(onClick = { update { s -> s.copy(vaultUri = null, vaultName = null) } }) {
-                            Text(stringResource(R.string.settings_vault_disconnect))
-                        }
-                    }
-                }
-                var folder by androidx.compose.runtime.remember(settings.drawingsFolder) { androidx.compose.runtime.mutableStateOf(settings.drawingsFolder) }
-                androidx.compose.material3.OutlinedTextField(
-                    value = folder,
-                    onValueChange = { folder = it },
-                    label = { Text(stringResource(R.string.settings_folder)) },
-                    supportingText = { Text(stringResource(R.string.settings_folder_summary)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().onFocusChanged { if (!it.isFocused && folder != settings.drawingsFolder) onUpdate { s -> s.copy(drawingsFolder = folder.trim().trim('/')) } },
+                    title = stringResource(R.string.settings_snap),
+                    summary = stringResource(R.string.settings_snap_summary),
+                    checked = settings.snapToGrid,
+                    onChange = { on -> update { s -> s.copy(snapToGrid = on) } },
                 )
                 SwitchRow(
-                    title = stringResource(R.string.settings_compress),
-                    summary = stringResource(R.string.settings_compress_summary),
-                    checked = settings.compress,
-                    onChange = { on -> update { s -> s.copy(compress = on) } },
+                    title = stringResource(R.string.settings_recognize),
+                    summary = stringResource(R.string.settings_recognize_summary),
+                    checked = settings.shapeRecognition,
+                    onChange = { on -> update { s -> s.copy(shapeRecognition = on) } },
                 )
                 SwitchRow(
-                    title = stringResource(R.string.settings_export_svg),
-                    summary = stringResource(R.string.settings_export_svg_summary),
-                    checked = settings.exportSvg,
-                    onChange = { on -> update { s -> s.copy(exportSvg = on) } },
+                    title = stringResource(R.string.settings_auto_hide),
+                    summary = stringResource(R.string.settings_auto_hide_summary),
+                    checked = settings.autoHideUi,
+                    onChange = { on -> update { s -> s.copy(autoHideUi = on) } },
                 )
             }
 
@@ -245,6 +226,12 @@ fun SettingsScreen(onBack: () -> Unit, onUpdate: ((AppSettings) -> AppSettings) 
                     onSelect = { c -> update { s -> s.copy(pressureCurve = c) } },
                 )
                 SwitchRow(
+                    title = stringResource(R.string.settings_haptics),
+                    summary = stringResource(R.string.settings_haptics_summary),
+                    checked = settings.haptics,
+                    onChange = { on -> onUpdate { s -> s.copy(haptics = on) } },
+                )
+                SwitchRow(
                     title = stringResource(R.string.settings_pen_double_undo),
                     summary = stringResource(R.string.settings_pen_double_undo_summary),
                     checked = settings.penDoubleUndo,
@@ -252,85 +239,46 @@ fun SettingsScreen(onBack: () -> Unit, onUpdate: ((AppSettings) -> AppSettings) 
                 )
             }
 
-            Section(stringResource(R.string.settings_canvas)) {
-                Label(stringResource(R.string.settings_canvas_theme))
-                Choice(
-                    options = CanvasTheme.entries,
-                    selected = settings.canvasTheme,
-                    label = {
-                        stringResource(
-                            when (it) {
-                                CanvasTheme.FollowApp -> R.string.canvas_follow
-                                CanvasTheme.Light -> R.string.theme_light
-                                CanvasTheme.Dark -> R.string.theme_dark
-                            },
-                        )
-                    },
-                    onSelect = { t -> update { s -> s.copy(canvasTheme = t) } },
-                )
-                SwitchRow(
-                    title = stringResource(R.string.settings_grid),
-                    summary = stringResource(R.string.settings_grid_summary),
-                    checked = settings.grid,
-                    onChange = { on -> update { s -> s.copy(grid = on) } },
-                )
-                SwitchRow(
-                    title = stringResource(R.string.settings_snap),
-                    summary = stringResource(R.string.settings_snap_summary),
-                    checked = settings.snapToGrid,
-                    onChange = { on -> update { s -> s.copy(snapToGrid = on) } },
-                )
-                SwitchRow(
-                    title = stringResource(R.string.settings_recognize),
-                    summary = stringResource(R.string.settings_recognize_summary),
-                    checked = settings.shapeRecognition,
-                    onChange = { on -> update { s -> s.copy(shapeRecognition = on) } },
-                )
-                SwitchRow(
-                    title = stringResource(R.string.settings_auto_hide),
-                    summary = stringResource(R.string.settings_auto_hide_summary),
-                    checked = settings.autoHideUi,
-                    onChange = { on -> update { s -> s.copy(autoHideUi = on) } },
-                )
-            }
-
-            Section(stringResource(R.string.settings_data)) {
-                Text(stringResource(R.string.settings_data_summary), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    androidx.compose.material3.FilledTonalButton(onClick = { exportSettings.launch("Inkvault settings.json") }) { Text(stringResource(R.string.settings_export)) }
-                    androidx.compose.material3.TextButton(onClick = { importSettings.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }) { Text(stringResource(R.string.settings_import)) }
-                }
-            }
-
-            Section(stringResource(R.string.settings_about)) {
-                Text(stringResource(R.string.settings_version, BuildConfig.VERSION_NAME))
+            Section(stringResource(R.string.settings_vault)) {
+                val pickVault = rememberVaultPicker(onUpdate)
                 Text(
-                    stringResource(R.string.settings_source),
+                    settings.vaultName?.let { stringResource(R.string.settings_vault_connected, it) } ?: stringResource(R.string.settings_vault_none),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Text(stringResource(R.string.settings_privacy), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    androidx.compose.material3.FilledTonalButton(onClick = { uriHandler.openUri("https://ko-fi.com/kbzonzito") }) {
-                        Text(stringResource(R.string.settings_support))
+                    androidx.compose.material3.FilledTonalButton(onClick = pickVault) {
+                        Text(stringResource(if (settings.vaultUri == null) R.string.gallery_connect_vault else R.string.settings_vault_change))
                     }
-                    androidx.compose.material3.TextButton(onClick = { uriHandler.openUri("https://github.com/KbzonZito/inkvault") }) {
-                        Text("GitHub")
+                    if (settings.vaultUri != null) {
+                        androidx.compose.material3.TextButton(onClick = { update { s -> s.copy(vaultUri = null, vaultName = null) } }) {
+                            Text(stringResource(R.string.settings_vault_disconnect))
+                        }
                     }
                 }
-                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    androidx.compose.material3.TextButton(onClick = onOpenHelp) { Text(stringResource(R.string.help_title)) }
-                    androidx.compose.material3.TextButton(onClick = onOpenLicenses) { Text(stringResource(R.string.licenses_title)) }
-                    androidx.compose.material3.TextButton(onClick = { uriHandler.openUri(dev.martinvergara.pizarra.CrashLog.ISSUES_URL) }) { Text(stringResource(R.string.settings_report)) }
-                    androidx.compose.material3.TextButton(onClick = {
-                        val cm = context.getSystemService(android.content.ClipboardManager::class.java)
-                        cm.setPrimaryClip(android.content.ClipData.newPlainText("Inkvault", dev.martinvergara.pizarra.CrashLog.diagnostics(context)))
-                        if (android.os.Build.VERSION.SDK_INT < 33) toast(R.string.info_copied)
-                    }) { Text(stringResource(R.string.settings_diagnostics)) }
-                }
-                Text(stringResource(R.string.settings_not_affiliated), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                var folder by androidx.compose.runtime.remember(settings.drawingsFolder) { androidx.compose.runtime.mutableStateOf(settings.drawingsFolder) }
+                androidx.compose.material3.OutlinedTextField(
+                    value = folder,
+                    onValueChange = { folder = it },
+                    label = { Text(stringResource(R.string.settings_folder)) },
+                    supportingText = { Text(stringResource(R.string.settings_folder_summary)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().onFocusChanged { if (!it.isFocused && folder != settings.drawingsFolder) onUpdate { s -> s.copy(drawingsFolder = folder.trim().trim('/')) } },
+                )
+                SwitchRow(
+                    title = stringResource(R.string.settings_compress),
+                    summary = stringResource(R.string.settings_compress_summary),
+                    checked = settings.compress,
+                    onChange = { on -> update { s -> s.copy(compress = on) } },
+                )
+                SwitchRow(
+                    title = stringResource(R.string.settings_export_svg),
+                    summary = stringResource(R.string.settings_export_svg_summary),
+                    checked = settings.exportSvg,
+                    onChange = { on -> update { s -> s.copy(exportSvg = on) } },
+                )
             }
+
             Spacer(Modifier.height(4.dp))
         }
 
@@ -354,7 +302,7 @@ fun SettingsScreen(onBack: () -> Unit, onUpdate: ((AppSettings) -> AppSettings) 
 @Composable
 private fun Section(title: String, content: @Composable () -> Unit) {
     Surface(
-        shape = RoundedCornerShape(28.dp),
+        shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth(),
     ) {
@@ -371,24 +319,14 @@ private fun Label(text: String) {
 }
 
 @Composable
-private fun <T> Choice(options: List<T>, selected: T, label: @Composable (T) -> String, onSelect: (T) -> Unit) {
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-        options.forEachIndexed { index, option ->
-            SegmentedButton(
-                selected = option == selected,
-                onClick = { if (option != selected) onSelect(option) },
-                shape = SegmentedButtonDefaults.itemShape(index, options.size),
-            ) { Text(label(option)) }
-        }
-    }
-}
+private fun <T> Choice(options: List<T>, selected: T, label: @Composable (T) -> String, onSelect: (T) -> Unit) = Segments(options, selected, label, onSelect = onSelect)
 
 @Composable
 private fun SwitchRow(title: String, summary: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(MaterialTheme.shapes.small)
             .clickable(role = Role.Switch) { onChange(!checked) }
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -398,39 +336,6 @@ private fun SwitchRow(title: String, summary: String, checked: Boolean, onChange
             Text(summary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Switch(checked = checked, onCheckedChange = onChange)
-    }
-}
-
-@Composable
-private fun AccentPicker(selected: Accent, onSelect: (Accent) -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Accent.entries.forEach { accent ->
-            val isSelected = accent == selected
-            val scale by animateFloatAsState(
-                if (isSelected) 1f else 0.82f,
-                spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium),
-                label = "accent",
-            )
-            val ring by animateColorAsState(
-                if (isSelected) MaterialTheme.colorScheme.onSurface else Color.Transparent,
-                label = "ring",
-            )
-            Box(
-                Modifier
-                    .size(44.dp)
-                    .scale(scale)
-                    .border(2.dp, ring, CircleShape)
-                    .padding(4.dp)
-                    .clip(CircleShape)
-                    .background(accent.seed)
-                    .clickable(role = Role.RadioButton) { onSelect(accent) },
-                contentAlignment = Alignment.Center,
-            ) {
-                androidx.compose.animation.AnimatedVisibility(isSelected, enter = fadeIn(), exit = fadeOut()) {
-                    Icon(Icons.Outlined.Check, contentDescription = accent.name, tint = Color.White)
-                }
-            }
-        }
     }
 }
 

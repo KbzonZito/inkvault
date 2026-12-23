@@ -21,7 +21,7 @@ import androidx.ink.authoring.InProgressStrokesView
 import androidx.ink.brush.Brush
 import androidx.ink.brush.StockBrushes
 import androidx.ink.strokes.Stroke
-import dev.martinvergara.pizarra.render.Colors
+import dev.martinvergara.pizarra.render.Contrast
 import dev.martinvergara.pizarra.render.SceneRenderer
 import dev.martinvergara.pizarra.scene.Bounds
 import dev.martinvergara.pizarra.scene.Element
@@ -34,6 +34,8 @@ import dev.martinvergara.pizarra.scene.touchesLasso
 import dev.martinvergara.pizarra.scene.intersectsPath
 import dev.martinvergara.pizarra.scene.rotate
 import dev.martinvergara.pizarra.scene.rotatedBounds
+import dev.martinvergara.pizarra.settings.Paper
+import dev.martinvergara.pizarra.settings.Pattern
 import dev.martinvergara.pizarra.settings.PenButton
 import dev.martinvergara.pizarra.settings.StylusMode
 import kotlin.math.abs
@@ -58,11 +60,12 @@ class CanvasView(context: Context, private val state: EditorState, private val r
     // Settings pushed from Compose
     var stylusMode = StylusMode.Auto
     var penButton = PenButton.Eraser
-    var showGrid = true
-        set(value) { field = value; layer.invalidate() }
-    var gridColor = 0x33000000
+    /** The paper drawings without a color of their own are shown on. Never saved with them. */
+    var paper: Paper = Paper.White
+        set(value) { if (field != value) { field = value; layer.invalidate() } }
+    var pattern = Pattern.Dots
+        set(value) { if (field != value) { field = value; layer.invalidate() } }
     var accentColor = 0xFF2E3192.toInt()
-    var backgroundColorOverride: Int? = null
     var haptics = true
     /** Hold the pen still at the end of a stroke to turn it into a clean shape. */
     var shapeRecognition = true
@@ -444,10 +447,20 @@ class CanvasView(context: Context, private val state: EditorState, private val r
     private var cameraAnimator: ValueAnimator? = null
 
     /** Smoothly frames the whole drawing. */
+    /** Pixels the bar covers at the bottom; "fit" centers the drawing above it. */
+    var reserved = 0f
+    private var framed = false
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        // Framed before the first frame, so the drawing is never seen jumping into place
+        if (!framed && w > 0) { framed = true; fitToContent(animate = false) }
+    }
+
     fun fitToContent(animate: Boolean = true) {
         if (width == 0) { post { fitToContent(animate) }; return }
         val from = Triple(state.scale, state.scrollX, state.scrollY)
-        state.fitToContent(width, height, 64 * density)
+        state.fitToContent(width, height, 64 * density, reserved)
         val to = Triple(state.scale, state.scrollX, state.scrollY)
         if (!animate) { layer.invalidate(); return }
         state.scale = from.first; state.scrollX = from.second; state.scrollY = from.third
@@ -500,7 +513,7 @@ class CanvasView(context: Context, private val state: EditorState, private val r
             state.selection = emptySet()
         }
         gesture = when (tool) {
-            Tool.Pen -> PenGesture()
+            Tool.Pen -> if (state.ruler || ev.metaState and android.view.KeyEvent.META_SHIFT_ON != 0) RulerGesture() else PenGesture()
             Tool.Eraser -> if (state.eraserLasso && !eraserTip && !button) EraserLassoGesture() else EraserGesture()
             Tool.Select -> SelectGesture(forceLasso = button)
             Tool.Shapes -> ShapeGesture()
@@ -535,6 +548,8 @@ class CanvasView(context: Context, private val state: EditorState, private val r
         fun scenePoint(ev: MotionEvent) = state.toScene(ev.x, ev.y)
     }
 
+    private fun penWidthFactor() = when (state.penKind) { PenKind.Pen -> 1.15; PenKind.Pencil -> 1.0; PenKind.Highlighter -> 1.4 }
+
     // ---- pen: live ink, then a freedraw element ----
 
     private inner class PenGesture : ToolGesture() {
@@ -552,13 +567,13 @@ class CanvasView(context: Context, private val state: EditorState, private val r
             latency?.start()
             latency?.sample(ev)
             scheduleHold()
-            val s = if (state.penKind == PenKind.Highlighter) state.highlighterStyle else state.penStyle
-            var argb = renderer.color(s.strokeColor)
-            val alpha = ((s.opacity / 100.0) * ((argb ushr 24) and 0xFF)).roundToInt()
+            val s = state.currentPenStyle
+            var argb = renderer.penColor(s.strokeColor, s.opacity)
+            val alpha = (renderer.penOpacity(s.opacity).coerceAtMost(1.0) * ((argb ushr 24) and 0xFF)).roundToInt()
             argb = (alpha shl 24) or (argb and 0xFFFFFF)
-            val family = if (state.penKind == PenKind.Highlighter) StockBrushes.marker() else StockBrushes.pressurePen()
+            val family = if (state.penKind == PenKind.Pen) StockBrushes.pressurePen() else StockBrushes.marker()
             // perfect-freehand draws about 1.2 × (strokeWidth × 4.25) wide at a normal pressure
-            val size = (s.strokeWidth * 4.25 * (if (state.penKind == PenKind.Highlighter) 1.4 else 1.15)).toFloat()
+            val size = (s.strokeWidth * 4.25 * penWidthFactor()).toFloat()
             val brush = Brush.createWithColorIntArgb(family, argb, size, 0.1f)
             id = ink.startStroke(ev, pointerId, brush, screenToScene(), Matrix())
         }
@@ -580,7 +595,7 @@ class CanvasView(context: Context, private val state: EditorState, private val r
 
         private fun scheduleHold() {
             removeCallbacks(hold)
-            if (shapeRecognition && state.penKind == PenKind.Pen) postDelayed(hold, HOLD_MS)
+            if (shapeRecognition && state.penKind != PenKind.Highlighter) postDelayed(hold, HOLD_MS)
         }
 
         /** The pen stayed still: replace the stroke with the shape it looks like, if any. */
@@ -588,7 +603,7 @@ class CanvasView(context: Context, private val state: EditorState, private val r
             val strokeId = id ?: return
             if (gesture !== this) return
             val result = ShapeRecognizer.recognize(points) ?: return
-            val pen = state.penStyle
+            val pen = state.currentPenStyle
             val base = state.style.copy(strokeColor = pen.strokeColor, opacity = pen.opacity)
             var elements = state.scene.elements
             val added: Element
@@ -642,6 +657,46 @@ class CanvasView(context: Context, private val state: EditorState, private val r
         }
     }
 
+    /** A straight pen stroke from where the pen lands to where it lifts. */
+    private inner class RulerGesture : ToolGesture() {
+        private var start = Vec(0.0, 0.0)
+        private var element: Element? = null
+
+        override fun down(ev: MotionEvent) {
+            start = snapPoint(scenePoint(ev))
+            state.begin()
+        }
+
+        override fun move(ev: MotionEvent) {
+            val end = EditorState.ruled(start, snapPoint(scenePoint(ev)))
+            val before = element
+            if (before == null && dist(start, end) * state.scale < 4 * density) return
+            val s = state.currentPenStyle
+            // Enough points for the partial eraser to cut it like any other stroke
+            val n = (dist(start, end) / 8).toInt().coerceIn(2, 200)
+            val points = (0..n).map { Vec((end.x - start.x) * it / n, (end.y - start.y) * it / n) }
+            val line = Element(
+                id = before?.id ?: Element.newId(), type = ElementType.FREEDRAW, x = start.x, y = start.y,
+                width = abs(end.x - start.x), height = abs(end.y - start.y),
+                strokeColor = s.strokeColor, backgroundColor = "transparent", fillStyle = "solid", strokeWidth = s.strokeWidth,
+                strokeStyle = "solid", roughness = 0.0, opacity = s.opacity, points = points,
+                pressures = List(points.size) { 0.5f }, simulatePressure = false, hasLastCommittedPoint = true,
+            )
+            element = line
+            state.setElements(if (before == null) state.scene.elements + line else state.scene.elements.map { if (it.id == line.id) line else it })
+        }
+
+        override fun up(ev: MotionEvent) {
+            state.end()
+            if (element != null) tick()
+        }
+
+        override fun cancel(ev: MotionEvent) {
+            element?.let { e -> state.setElements(state.scene.elements.filter { it.id != e.id }) }
+            state.end()
+        }
+    }
+
     private fun screenToScene() = Matrix().apply {
         setScale((1 / state.scale).toFloat(), (1 / state.scale).toFloat())
         postTranslate((-state.scrollX).toFloat(), (-state.scrollY).toFloat())
@@ -671,7 +726,12 @@ class CanvasView(context: Context, private val state: EditorState, private val r
             pts.add(p)
             if (input.hasPressure) { hasPressure = true; pressures.add(curve(input.pressure).coerceIn(0.05f, 1f)) } else pressures.add(0.5f)
         }
-        val s = if (state.penKind == PenKind.Highlighter) state.highlighterStyle else state.penStyle
+        val s = state.currentPenStyle
+        if (state.penKind == PenKind.Pencil) {
+            // An even pressure all along is an even width, here and in Obsidian
+            hasPressure = true
+            pressures.fill(0.5f)
+        }
         val origin = pts.first()
         val rel = pts.map { Vec(it.x - origin.x, it.y - origin.y) }
         val b = Bounds(rel.minOf { it.x }, rel.minOf { it.y }, rel.maxOf { it.x }, rel.maxOf { it.y })
@@ -1493,10 +1553,10 @@ class CanvasView(context: Context, private val state: EditorState, private val r
 
     private inner class SceneLayer(context: Context) : View(context) {
         override fun onDraw(canvas: Canvas) {
-            val bg = backgroundColorOverride ?: renderer.background(state.scene)
+            val bg = renderer.background(state.scene)
             canvas.drawColor(bg)
             renderer.labelBackground = bg
-            if (showGrid) drawGrid(canvas, bg)
+            if (pattern != Pattern.Plain) drawPattern(canvas, bg)
 
             val scene = state.scene
             val editing = state.editingText
@@ -1523,14 +1583,30 @@ class CanvasView(context: Context, private val state: EditorState, private val r
             renderer.trim(scene)
         }
 
-        private fun drawGrid(canvas: Canvas, bg: Int) {
-            var step = 20 * state.scale
+        private fun drawPattern(canvas: Canvas, bg: Int) {
+            // The same step the magnet uses, so what you see is where things land
+            var step = GRID * state.scale
             while (step < 12 * density) step *= 5
-            val luminance = (Colors.argb(255, (bg shr 16) and 0xFF, (bg shr 8) and 0xFF, bg and 0xFF) and 0xFF)
-            gridPaint.color = if (luminance < 128) 0x33FFFFFF else gridColor
+            val dots = pattern == Pattern.Dots
+            gridPaint.color = when {
+                bg == paper.sheet -> if (dots) paper.dot else paper.line
+                // A drawing with its own background color
+                Contrast.luminance(bg) < 0.2 -> if (dots) 0x40FFFFFF else 0x26FFFFFF
+                else -> if (dots) 0x40000000 else 0x1F000000
+            }
             val r = (1.2f * density).coerceAtMost((step / 8).toFloat())
             val ox = ((state.scrollX * state.scale) % step + step) % step
             val oy = ((state.scrollY * state.scale) % step + step) % step
+            if (!dots) {
+                gridPaint.strokeWidth = density
+                var line = oy
+                while (line < height) { canvas.drawLine(0f, line.toFloat(), width.toFloat(), line.toFloat(), gridPaint); line += step }
+                if (pattern == Pattern.Grid) {
+                    line = ox
+                    while (line < width) { canvas.drawLine(line.toFloat(), 0f, line.toFloat(), height.toFloat(), gridPaint); line += step }
+                }
+                return
+            }
             var x = ox
             while (x < width) {
                 var y = oy
@@ -1611,10 +1687,15 @@ class CanvasView(context: Context, private val state: EditorState, private val r
             overlayPaint.pathEffect = null
             when (state.tool) {
                 Tool.Pen -> {
-                    val s = if (state.penKind == PenKind.Highlighter) state.highlighterStyle else state.penStyle
-                    val r = max(2.0, s.strokeWidth * 4.25 * 0.6 * state.scale).toFloat()
-                    overlayPaint.apply { style = Paint.Style.FILL; color = (renderer.color(s.strokeColor) and 0xFFFFFF) or 0x66000000 }
+                    val s = state.currentPenStyle
+                    // As wide and as strong as the stroke will be
+                    val r = max(1.5 * density, s.strokeWidth * 4.25 * penWidthFactor() / 2 * state.scale).toFloat()
+                    val alpha = (renderer.penOpacity(s.opacity).coerceIn(0.0, 1.0) * 255).roundToInt()
+                    overlayPaint.apply { style = Paint.Style.FILL; color = (renderer.penColor(s.strokeColor, s.opacity) and 0xFFFFFF) or (alpha shl 24) }
                     canvas.drawCircle(x, y, r, overlayPaint)
+                    // A pale ink still shows where it is
+                    overlayPaint.apply { style = Paint.Style.STROKE; color = 0x66888888; strokeWidth = density }
+                    canvas.drawCircle(x, y, r + density, overlayPaint)
                 }
                 Tool.Eraser -> {
                     overlayPaint.apply { style = Paint.Style.STROKE; color = 0x99888888.toInt(); strokeWidth = 1.5f * density }

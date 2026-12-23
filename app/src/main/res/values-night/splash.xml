@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="splash_white_night">@color/splash_night</color>
+    <color name="splash_white_blueprint">@color/splash_blueprint</color>
+    <color name="splash_white_slate">@color/splash_slate</color>
+    <color name="splash_bone_night">@color/splash_night</color>
+    <color name="splash_bone_blueprint">@color/splash_blueprint</color>
+    <color name="splash_bone_slate">@color/splash_slate</color>
+    <color name="splash_mist_night">@color/splash_night</color>
+    <color name="splash_mist_blueprint">@color/splash_blueprint</color>
+    <color name="splash_mist_slate">@color/splash_slate</color>
+</resources>

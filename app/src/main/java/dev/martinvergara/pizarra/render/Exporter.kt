@@ -1,5 +1,8 @@
 package dev.martinvergara.pizarra.render
 
+import dev.martinvergara.pizarra.settings.Paper
+import dev.martinvergara.pizarra.settings.Pattern
+import android.graphics.Paint
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.util.Base64
@@ -15,18 +18,33 @@ import kotlin.math.min
 object Exporter {
     private const val PADDING = 10.0
 
-    fun png(scene: Scene, renderer: SceneRenderer, scale: Float = 2f, maxSide: Int = 4096, transparent: Boolean = false): Bitmap? {
+    fun png(scene: Scene, renderer: SceneRenderer, scale: Float = 2f, maxSide: Int = 4096, transparent: Boolean = false, pattern: Pattern = Pattern.Plain): Bitmap? {
         val b = scene.bounds() ?: return null
         val w = b.width + PADDING * 2
         val h = b.height + PADDING * 2
         val k = min(scale.toDouble(), maxSide / max(w, h))
         val bitmap = Bitmap.createBitmap(max(1, ceil(w * k).toInt()), max(1, ceil(h * k).toInt()), Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        if (!transparent) canvas.drawColor(renderer.background(scene))
+        val background = if (transparent) 0 else renderer.background(scene)
+        if (background != 0) canvas.drawColor(background)
+        renderer.labelBackground = background
         canvas.scale(k.toFloat(), k.toFloat())
         canvas.translate((PADDING - b.minX).toFloat(), (PADDING - b.minY).toFloat())
+        renderer.paper?.let { p -> if (pattern != Pattern.Plain && renderer.isPlain(scene)) drawPattern(canvas, pattern, p, b.minX - PADDING, b.minY - PADDING, b.maxX + PADDING, b.maxY + PADDING) }
         renderer.draw(canvas, scene)
         return bitmap
+    }
+
+    /** The paper's print, where the canvas shows it: every 20 units from the drawing's origin. */
+    private fun drawPattern(canvas: Canvas, pattern: Pattern, paper: Paper, left: Double, top: Double, right: Double, bottom: Double) {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (pattern == Pattern.Dots) paper.dot else paper.line; strokeWidth = 1f }
+        // Very large drawings would be all print
+        var step = 20.0
+        while (max(right - left, bottom - top) / step > 300) step *= 5
+        val xs = generateSequence(ceil(left / step) * step) { it + step }.takeWhile { it <= right }.map { it.toFloat() }.toList()
+        val ys = generateSequence(ceil(top / step) * step) { it + step }.takeWhile { it <= bottom }.map { it.toFloat() }.toList()
+        for (y in ys) if (pattern == Pattern.Dots) for (x in xs) canvas.drawCircle(x, y, 1.2f, paint) else canvas.drawLine(left.toFloat(), y, right.toFloat(), y, paint)
+        if (pattern == Pattern.Grid) for (x in xs) canvas.drawLine(x, top.toFloat(), x, bottom.toFloat(), paint)
     }
 
     fun pngBytes(bitmap: Bitmap): ByteArray = ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()

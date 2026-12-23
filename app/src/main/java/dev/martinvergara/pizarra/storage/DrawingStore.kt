@@ -1,5 +1,8 @@
 package dev.martinvergara.pizarra.storage
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
@@ -58,7 +61,15 @@ interface DrawingStore {
     suspend fun lastModified(uri: String): Long
     suspend fun create(name: String, content: String): DrawingRef
     suspend fun rename(ref: DrawingRef, newName: String): DrawingRef
-    suspend fun delete(ref: DrawingRef)
+
+    /** The file down to where its drawing data starts: frontmatter and texts, without the heavy part. */
+    suspend fun readHead(uri: String): String
+
+    /** Moves a drawing to the trash and returns it there, so [restore] can bring it back. */
+    suspend fun delete(ref: DrawingRef): DrawingRef
+
+    /** Brings [trashed] back to where [original] was. */
+    suspend fun restore(trashed: DrawingRef, original: DrawingRef): DrawingRef
 
     /** Moves a drawing into [folder] (a path inside the vault, "" for the root), creating it if needed. */
     suspend fun move(ref: DrawingRef, folder: String): DrawingRef
@@ -68,6 +79,9 @@ interface DrawingStore {
 
     /** Name for a new drawing, following the Excalidraw plugin's settings when the vault has them. */
     suspend fun suggestedName(): String = newName()
+
+    /** Where the next new drawing will go ("" is the root). */
+    suspend fun newFolder(): String = ""
 
     /** Writes a sibling file next to a drawing (exports), replacing it if present. */
     suspend fun writeSibling(ref: DrawingRef, fileName: String, mime: String, bytes: ByteArray)
@@ -79,6 +93,12 @@ interface DrawingStore {
     suspend fun notes(): List<String> = emptyList()
 
     companion object {
+        private val version = MutableStateFlow(0)
+
+        /** Goes up when the editor finishes writing, so the gallery knows its list is old. */
+        val changes: StateFlow<Int> get() = version
+        fun notifyChanged() = version.update { it + 1 }
+
         fun newName(): String = "Drawing " + SimpleDateFormat("yyyy-MM-dd HH.mm.ss", Locale.US).format(Date())
 
         /** Converts a moment.js date format (what the plugin stores) into a [SimpleDateFormat] pattern. */
@@ -163,6 +183,10 @@ class LocalStore(private val context: Context) : DrawingStore {
         if (!tmp.renameTo(f)) { f.writeText(content); tmp.delete() }
     }
 
+    override suspend fun readHead(uri: String) = withContext(Dispatchers.IO) {
+        (if (isContent(uri)) context.contentResolver.openInputStream(Uri.parse(uri)) else file(uri).inputStream())?.use(::readDrawingHead) ?: throw FileNotFoundException(uri)
+    }
+
     override suspend fun lastModified(uri: String) = withContext(Dispatchers.IO) {
         if (isContent(uri)) ContentFiles.lastModified(context, uri) else file(uri).lastModified()
     }
@@ -190,8 +214,16 @@ class LocalStore(private val context: Context) : DrawingStore {
     override suspend fun delete(ref: DrawingRef) = withContext(Dispatchers.IO) {
         trash.mkdirs()
         val f = file(ref.uri)
-        if (!f.renameTo(File(trash, f.name))) f.delete()
-        Unit
+        val target = unique(trash, ref.name, ref.ext)
+        if (!f.renameTo(target)) throw IllegalStateException("Delete failed")
+        ref.copy(uri = Uri.fromFile(target).toString())
+    }
+
+    override suspend fun restore(trashed: DrawingRef, original: DrawingRef) = withContext(Dispatchers.IO) {
+        val folder = File(dir, original.folder).apply { mkdirs() }
+        val target = unique(folder, original.name, original.ext)
+        if (!file(trashed.uri).renameTo(target)) throw IllegalStateException("Restore failed")
+        ref(target)
     }
 
     override suspend fun writeSibling(ref: DrawingRef, fileName: String, mime: String, bytes: ByteArray) = withContext(Dispatchers.IO) {
@@ -284,7 +316,7 @@ class VaultStore(private val context: Context, private val tree: Uri, private va
             for ((c, path) in unknown) launch {
                 gate.acquire()
                 try {
-                    val drawing = isExcalidrawMarkdown(readHead(c.id))
+                    val drawing = isExcalidrawMarkdown(frontmatterOf(c.id))
                     index.put(c.id, c.modified, drawing)
                     if (drawing) out.add(refOf(c, path))
                     else notePaths.add((if (path.isEmpty()) c.name else "$path/${c.name}").removeSuffix(MARKDOWN_EXTENSION))
@@ -309,7 +341,7 @@ class VaultStore(private val context: Context, private val tree: Uri, private va
     }
 
     /** The first few KB of a file: enough for any frontmatter. */
-    private fun readHead(id: String): String = try {
+    private fun frontmatterOf(id: String): String = try {
         resolver.openInputStream(docUri(id))?.use { input ->
             val buf = ByteArray(4096)
             var n = 0
@@ -342,6 +374,8 @@ class VaultStore(private val context: Context, private val tree: Uri, private va
         return plugin
     }
 
+    override suspend fun newFolder(): String = withContext(Dispatchers.IO) { (pluginConfig()?.folder ?: folder).trim('/') }
+
     override suspend fun suggestedName(): String = withContext(Dispatchers.IO) {
         pluginConfig()?.newName() ?: DrawingStore.newName()
     }
@@ -349,6 +383,10 @@ class VaultStore(private val context: Context, private val tree: Uri, private va
     override suspend fun read(uri: String) = withContext(Dispatchers.IO) { ContentFiles.read(context, uri) }
 
     override suspend fun write(uri: String, content: String) = withContext(Dispatchers.IO) { ContentFiles.write(context, uri, content) }
+
+    override suspend fun readHead(uri: String) = withContext(Dispatchers.IO) {
+        resolver.openInputStream(Uri.parse(uri))?.use(::readDrawingHead) ?: throw FileNotFoundException(uri)
+    }
 
     override suspend fun lastModified(uri: String): Long = withContext(Dispatchers.IO) { ContentFiles.lastModified(context, uri) }
 
@@ -397,27 +435,12 @@ class VaultStore(private val context: Context, private val tree: Uri, private va
     }
 
     /** Moves to the vault's .trash folder, like Obsidian's "Move to Obsidian trash". */
-    override suspend fun delete(ref: DrawingRef) = withContext(Dispatchers.IO) {
-        val source = Uri.parse(ref.uri)
-        val trashId = folderId(".trash")
-        val parentId = parentIdOf(ref)
-        val moved = try {
-            if (parentId != null) DocumentsContract.moveDocument(resolver, source, docUri(parentId), docUri(trashId)) else null
-        } catch (_: Exception) {
-            null
-        }
-        if (moved == null) {
-            // Provider cannot move: copy into .trash, then delete
-            val bytes = resolver.openInputStream(source)?.use { it.readBytes() }
-            if (bytes != null) {
-                val name = uniqueName(trashId, ref.name, ref.ext)
-                DocumentsContract.createDocument(resolver, docUri(trashId), "application/octet-stream", name)?.let { target ->
-                    resolver.openOutputStream(target, "w")?.use { it.write(bytes) }
-                }
-            }
-            DocumentsContract.deleteDocument(resolver, source)
-        }
-        Unit
+    override suspend fun delete(ref: DrawingRef) = move(ref, ".trash")
+
+    override suspend fun restore(trashed: DrawingRef, original: DrawingRef): DrawingRef {
+        val back = move(trashed, original.folder)
+        // In the trash it may have got a number, if there was another one with its name
+        return if (back.name == original.name) back else try { rename(back, original.name) } catch (_: Exception) { back }
     }
 
     override suspend fun move(ref: DrawingRef, folder: String): DrawingRef = withContext(Dispatchers.IO) {
@@ -474,6 +497,42 @@ class VaultStore(private val context: Context, private val tree: Uri, private va
             ?: return@withContext null
         resolver.openInputStream(docUri(id))?.use { it.readBytes() }
     }
+}
+
+private val dataHeading = Regex("""(?m)^#{1,2} Drawing[ \t]*\r?\n""")
+
+/** Reads up to the heading of the drawing data, or 1 MB if there is none. */
+internal fun readDrawingHead(input: java.io.InputStream): String {
+    val out = java.io.ByteArrayOutputStream()
+    val buf = ByteArray(16 * 1024)
+    while (out.size() < 1024 * 1024) {
+        val n = input.read(buf)
+        if (n < 0) break
+        // The heading is plain ASCII, so it can be looked for before decoding; it may fall between two reads
+        val before = out.size()
+        out.write(buf, 0, n)
+        val tail = String(out.toByteArray(), maxOf(0, before - 64), out.size() - maxOf(0, before - 64), Charsets.ISO_8859_1)
+        if (dataHeading.containsMatchIn(tail)) break
+    }
+    val text = out.toByteArray().decodeToString()
+    return dataHeading.find(text)?.let { text.substring(0, it.range.first) } ?: text
+}
+
+/**
+ * The folder of a document inside its vault, from their ids ("primary:Notes/Vault/Ideas/Plan.md" in
+ * "primary:Notes/Vault" is in "Ideas"), or null if the document is somewhere else.
+ */
+internal fun folderInVault(documentId: String, vaultId: String): String? {
+    val root = if (vaultId.endsWith(":")) vaultId else "$vaultId/"
+    return if (documentId.startsWith(root)) documentId.removePrefix(root).substringBeforeLast('/', "") else null
+}
+
+/** The folder of the drawing at [uri] inside its vault; for files from elsewhere, their own folder. */
+fun folderOf(uri: String, vaultUri: String?): String {
+    val doc = try { DocumentsContract.getDocumentId(Uri.parse(uri)) } catch (_: Exception) { return "" }
+    // Images and links are placed by the path inside the vault, not inside the device's storage
+    val vault = try { vaultUri?.let { DocumentsContract.getTreeDocumentId(Uri.parse(it)) } } catch (_: Exception) { null }
+    return vault?.let { folderInVault(doc, it) } ?: doc.substringAfter(':', "").substringBeforeLast('/', "")
 }
 
 /** Plain content:// file access, for vault documents and files opened from other apps. */

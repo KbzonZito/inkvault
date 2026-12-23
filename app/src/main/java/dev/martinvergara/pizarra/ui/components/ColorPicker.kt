@@ -58,8 +58,8 @@ fun ColorPickerDialog(initial: String, onDismiss: () -> Unit, onPick: (String) -
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(
-                    Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(16.dp)).background(Color(argb))
-                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp)),
+                    Modifier.fillMaxWidth().height(48.dp).clip(MaterialTheme.shapes.large).background(Color(argb))
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.large),
                 )
                 Track(Brush.horizontalGradient((0..6).map { Color(android.graphics.Color.HSVToColor(floatArrayOf(it * 60f, 1f, 1f))) }))
                 Slider(h, { h = it; editingText = false }, valueRange = 0f..360f, colors = SliderDefaults.colors(thumbColor = Color(android.graphics.Color.HSVToColor(floatArrayOf(h, 1f, 1f)))))
@@ -98,7 +98,7 @@ private fun Track(brush: Brush) {
 @Composable
 fun RainbowSwatch(modifier: Modifier = Modifier) {
     val colors = (0..6).map { Color(android.graphics.Color.HSVToColor(floatArrayOf(it * 60f, 0.75f, 0.95f))) }
-    Box(modifier.size(36.dp).clip(CircleShape).background(Brush.sweepGradient(colors)), contentAlignment = Alignment.Center) {
+    Box(modifier.size(40.dp).clip(CircleShape).background(Brush.sweepGradient(colors)), contentAlignment = Alignment.Center) {
         Box(Modifier.size(14.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh))
     }
 }

@@ -185,6 +185,15 @@ class DrawingDocument(
             return DrawingDocument(scene.copy(elements = elements), head, hasTextSection, middle, tail, compressed, embedded)
         }
 
+        /** The texts of a drawing, in order, from the part of the file above its data. */
+        fun texts(head: String): List<String> {
+            val start = textHeading.find(head) ?: return emptyList()
+            val from = start.range.last + 1
+            val to = textSectionEnd.find(head, from)?.range?.first ?: head.length
+            // The last block may have no line break after its id
+            return parseTextBlocks(head.substring(from, to).trimEnd() + "\n").values.map { displayTextFromMarkdown(it).trim() }.filter { it.isNotEmpty() }
+        }
+
         private fun parseTextBlocks(body: String): Map<String, String> {
             val out = LinkedHashMap<String, String>()
             var position = 0

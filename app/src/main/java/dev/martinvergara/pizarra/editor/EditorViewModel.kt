@@ -2,9 +2,7 @@ package dev.martinvergara.pizarra.editor
 
 import android.app.Application
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Paint
-import android.util.Base64
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -18,9 +16,14 @@ import dev.martinvergara.pizarra.render.Fonts
 import dev.martinvergara.pizarra.render.ImageSource
 import dev.martinvergara.pizarra.render.SceneRenderer
 import dev.martinvergara.pizarra.scene.Scene
+import dev.martinvergara.pizarra.settings.Paper
+import dev.martinvergara.pizarra.settings.Pattern
 import dev.martinvergara.pizarra.settings.SettingsRepository
 import dev.martinvergara.pizarra.storage.DrawingRef
 import dev.martinvergara.pizarra.storage.DrawingStore
+import dev.martinvergara.pizarra.storage.decodeImage
+import dev.martinvergara.pizarra.storage.folderOf
+import dev.martinvergara.pizarra.storage.imageBytes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
@@ -32,7 +35,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.jsonPrimitive
 
 enum class SaveStatus { Saved, Unsaved, Saving, Error }
 
@@ -104,6 +106,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     val currentRef: DrawingRef? get() = ref
 
+    /** Folder of the drawing inside the vault, for its paper; null while it is not known. */
+    var folder by mutableStateOf<String?>(null)
+        private set
+
     fun open(uri: String?, shared: Boolean = false) {
         if (started) return
         started = true
@@ -112,7 +118,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             vaultUri = s.vaultUri
             val st = DrawingStore.of(getApplication(), s.vaultUri, s.drawingsFolder)
             store = st
+            if (uri == null) folder = st.newFolder()
             val metrics = AndroidTextMetrics(fonts)
+            var opened: String? = null
             try {
                 if (uri != null && uri.startsWith(RECOVERY_PREFIX)) {
                     // A new drawing that was never saved, brought back from the journal
@@ -126,13 +134,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     document = withContext(Dispatchers.Default) { DrawingDocument.parse(text) }
                     knownModified = st.lastModified(uri)
                     val name = dev.martinvergara.pizarra.storage.ContentFiles.displayName(getApplication(), uri) ?: "Drawing"
-                    settings.update { st -> st.copy(recent = (listOf(uri) + st.recent.filter { it != uri }).take(30)) }
-                    dev.martinvergara.pizarra.launch.RecentWidget.refresh(getApplication())
                     val (base, ext) = dev.martinvergara.pizarra.storage.splitDrawingName(name)
-                    ref = DrawingRef(uri, base, folderOf(uri), knownModified, ext = ext.ifEmpty { dev.martinvergara.pizarra.storage.MARKDOWN_EXTENSION })
+                    ref = DrawingRef(uri, base, folderOf(uri, s.vaultUri), knownModified, ext = ext.ifEmpty { dev.martinvergara.pizarra.storage.MARKDOWN_EXTENSION })
                     title = ref!!.name
-                    // The file as it was before this session's changes
-                    history.snapshot(uri, title, text)
+                    folder = ref!!.folder
+                    opened = text
                     journal.read(journal.keyFor(uri, session))?.let { entry ->
                         if (entry.time > knownModified && entry.text != text) recoverable = entry
                         else journal.clear(entry.key)
@@ -156,6 +162,14 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 // Shared content counts as a change, so the new drawing gets saved
                 if (sharedContent != null) addShared(state, sharedContent)
                 if (recoveredFrom != null) save(force = true)
+                // The drawing is on screen; what follows only leaves notes for later
+                val text = opened
+                if (uri != null && text != null) {
+                    // The file as it was before this session's changes
+                    history.snapshot(uri, title, text)
+                    settings.update { st -> st.copy(recent = (listOf(uri) + st.recent.filter { it != uri }).take(30)) }
+                    dev.martinvergara.pizarra.launch.RecentWidget.refresh(getApplication())
+                }
             } catch (e: Exception) {
                 loadError = e.message ?: e.javaClass.simpleName
             }
@@ -168,12 +182,6 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             snapshotFlow { ToolMemory.of(state) }.drop(1).debounce(400).collect { settings.saveToolMemory(it.encode()) }
         }
-    }
-
-    private fun folderOf(uri: String): String {
-        val doc = try { android.provider.DocumentsContract.getDocumentId(android.net.Uri.parse(uri)) } catch (_: Exception) { return "" }
-        val path = doc.substringAfter(':', "")
-        return path.substringBeforeLast('/', "")
     }
 
     private fun restoreCamera(state: EditorState, scene: Scene) {
@@ -247,6 +255,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 if (current == null) settings.update { it.copy(drawingsCreated = it.drawingsCreated + 1) }
                 history.snapshot(target.uri, target.name, text)
                 if (s.exportSvg) exportSvgAlongside(scene, target)
+                DrawingStore.notifyChanged()
                 withContext(Dispatchers.Main) { status = if (state.revision == revision) SaveStatus.Saved else SaveStatus.Unsaved }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) { status = SaveStatus.Error }
@@ -330,7 +339,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Keeps PNG, JPEG, WebP and GIF as they are; anything else (HEIC…) becomes JPEG. Huge images are scaled down. */
     private fun prepareImage(bytes: ByteArray): Triple<ByteArray, String, Bitmap>? {
-        val bmp = decode(bytes) ?: return null
+        val bmp = decodeImage(bytes) ?: return null
         val ext = when {
             bytes.size > 8 && bytes[0] == 0x89.toByte() && bytes[1] == 'P'.code.toByte() -> "png"
             bytes.size > 3 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte() -> "jpg"
@@ -458,6 +467,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             val copy = st.create("$title (conflict)", text)
             ref = copy
             knownModified = st.lastModified(copy.uri)
+            DrawingStore.notifyChanged()
             savedRevision = state.revision
             withContext(Dispatchers.Main) { title = copy.name; status = SaveStatus.Saved }
         }
@@ -473,6 +483,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 ref = renamed
                 title = renamed.name
                 knownModified = st.lastModified(renamed.uri)
+                DrawingStore.notifyChanged()
             } catch (_: Exception) {
                 status = SaveStatus.Error
             }
@@ -489,37 +500,22 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             for (id in ids) {
                 if (bitmaps.containsKey(id)) continue
                 val bytes = imageBytes(id) ?: continue
-                val bmp = withContext(Dispatchers.Default) { decode(bytes) } ?: continue
+                val bmp = withContext(Dispatchers.Default) { decodeImage(bytes) } ?: continue
                 bitmaps[id] = bmp
                 editor?.onSceneChanged?.invoke()
             }
         }
     }
 
-    suspend fun imageBytes(id: String): ByteArray? {
-        val file = document.scene.files[id] as? JsonObject
-        val dataUrl = file?.get("dataURL")?.jsonPrimitive?.content
-        if (dataUrl != null && dataUrl.startsWith("data:")) {
-            return try { Base64.decode(dataUrl.substringAfter(','), Base64.DEFAULT) } catch (_: Exception) { null }
-        }
-        val link = document.embeddedFiles[id] ?: return null
-        return try { store?.readLinked(link, ref) } catch (_: Exception) { null }
-    }
-
-    private fun decode(bytes: ByteArray): Bitmap? {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-        var sample = 1
-        while (bounds.outWidth / sample > 2048 || bounds.outHeight / sample > 2048) sample *= 2
-        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
-    }
+    suspend fun imageBytes(id: String): ByteArray? = store?.let { document.imageBytes(id, it, ref) }
 
     // ---- export ----
 
-    suspend fun exportPng(dark: Boolean): ByteArray? {
+    /** With [paper], the picture looks like the canvas; without it, like the file. */
+    suspend fun exportPng(dark: Boolean, paper: Paper? = null, pattern: Pattern = Pattern.Plain): ByteArray? {
         val state = editor ?: return null
-        val r = SceneRenderer(fonts).also { it.images = renderer.images; it.dark = dark }
-        return withContext(Dispatchers.Default) { Exporter.png(state.scene, r)?.let(Exporter::pngBytes) }
+        val r = SceneRenderer(fonts).also { it.images = renderer.images; it.dark = dark; it.paper = paper }
+        return withContext(Dispatchers.Default) { Exporter.png(state.scene, r, pattern = pattern)?.let(Exporter::pngBytes) }
     }
 
     suspend fun exportSvg(): String? {

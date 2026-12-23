@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+- Aspecto nuevo, **Tinta**: casi todo es papel y un solo color, la tinta que elijas. 6 tintas (más la de tu fondo de pantalla), 6 papeles de día y de noche, tramas lisa, de puntos, cuadros o rayas, títulos limpios o a mano y tres tipos de esquinas. Hay cuatro conjuntos listos y puedes guardar los tuyos. Papel y trama son solo de la app: tus archivos no cambian.
+- Barra flotante abajo con Dibujos, Carpetas, Estilo y Buscar. Al abrir un dibujo se convierte en las herramientas. Toca otra vez la pestaña activa para ver sus opciones.
+- Tus lápices están en la barra y el que usas asoma. Mantén pulsado uno y arrástralo para cambiarlo de sitio, o suéltalo para quitarlo. Desliza hacia arriba sobre el que usas para hacerlo más grueso, y hacia abajo para afinarlo. Nuevo tipo Lápiz, de grosor parejo. Las flechas y líneas están ahora en Formas.
+- Dibujos con vista destacada, cuadrícula o lista. Las carpetas tienen su propia pestaña y la búsqueda está junto al teclado.
+- En tablet, herramientas abajo o al costado.
+- La búsqueda encuentra también lo que dicen los dibujos y muestra el trozo, sin fijarse en acentos. Filtra por las etiquetas de Obsidian. El índice se queda en tu equipo.
+- Selecciona varios dibujos para fijarlos, moverlos, compartirlos como PNG o borrarlos juntos. Borrar y mover se pueden deshacer desde un aviso, en vez de preguntar antes.
+- Pellizca la galería para cambiar el tamaño de las hojas y desliza a los lados para cambiar de pestaña. Si quieres, la barra se oculta al bajar.
+- Papel por carpeta: mantén pulsada una carpeta para darle su propio papel y trama. También puedes ponerles nombre a tus conjuntos.
+- Juegos de lápices: uno para apuntes, otro para diagramas y hasta cuatro. Cambia de juego manteniendo pulsado un lápiz.
+- Líneas rectas con el lápiz, que se alinean solas cerca de 0, 45 y 90 grados (también con Mayús). Al acercar el S Pen se ve el color y el grosor reales.
+- Comparte un PNG con tu papel y tu trama, si quieres.
+- El resaltador se ve amarillo, y no marrón, en papel de noche.
+- Los colores que se perdían sobre un papel oscuro se aclaran en pantalla.
+- Un dibujo se abre sin esperar a guardar el historial, y aparece ya encuadrado, sin quedar detrás de la barra.
+- Corregido: al volver de un dibujo nuevo o editado, la galería podía seguir mostrando la lista anterior.
+- Corregido: al insertar una imagen en un dibujo que ya estaba en la bóveda, el archivo de la imagen no se guardaba y desaparecía al reabrirlo. También se guardaba en otro lugar el SVG que acompaña al dibujo.
+- Corregido: las etiquetas de las flechas ya no llevan fondo blanco al exportar en oscuro.
+
 ## [1.0.0-rc.1] - 2026-12-18
 
 - Para empezar rápido: botón en Ajustes rápidos, widget con tus últimos dibujos, accesos directos (dibujo nuevo, último y fijados) y la nota desde la pantalla de bloqueo en los equipos que la tienen.

@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Inkvault.Starting.White">
+        <item name="windowSplashScreenBackground">@color/splash_white</item>
+        <item name="android:windowSplashScreenBackground">@color/splash_white</item>
+    </style>
+    <style name="Theme.Inkvault.Starting.Bone">
+        <item name="windowSplashScreenBackground">@color/splash_bone</item>
+        <item name="android:windowSplashScreenBackground">@color/splash_bone</item>
+    </style>
+    <style name="Theme.Inkvault.Starting.Mist">
+        <item name="windowSplashScreenBackground">@color/splash_mist</item>
+        <item name="android:windowSplashScreenBackground">@color/splash_mist</item>
+    </style>
+    <style name="Theme.Inkvault.Starting.Night">
+        <item name="windowSplashScreenBackground">@color/splash_night</item>
+        <item name="android:windowSplashScreenBackground">@color/splash_night</item>
+    </style>
+    <style name="Theme.Inkvault.Starting.Blueprint">
+        <item name="windowSplashScreenBackground">@color/splash_blueprint</item>
+        <item name="android:windowSplashScreenBackground">@color/splash_blueprint</item>
+    </style>
+    <style name="Theme.Inkvault.Starting.Slate">
+        <item name="windowSplashScreenBackground">@color/splash_slate</item>
+        <item name="android:windowSplashScreenBackground">@color/splash_slate</item>
+    </style>
+    <style name="Theme.Inkvault.Starting.WhiteNight">
+        <item name="windowSplashScreenBackground">@color/splash_white_night</item>
+        <item name="android:windowSplashScreenBackground">@color/splash_white_night</item>
+    </style>
+    <style name="Theme.Inkvault.Starting.WhiteBlueprint">
+        <item name="windowSplashScreenBackground">@color/splash_white_blueprint</item>
+        <item name="android:windowSplashScreenBackground">@color/splash_white_blueprint</item>
+    </style>
+    <style name="Theme.Inkvault.Starting.WhiteSlate">
+        <item name="windowSplashScreenBackground">@color/splash_white_slate</item>
+        <item name="android:windowSplashScreenBackground">@color/splash_white_slate</item>
+    </style>
+    <style name="Theme.Inkvault.Starting.BoneNight">
+        <item name="windowSplashScreenBackground">@color/splash_bone_night</item>
+        <item name="android:windowSplashScreenBackground">@color/splash_bone_night</item>
+    </style>
+    <style name="Theme.Inkvault.Starting.BoneBlueprint">
+        <item name="windowSplashScreenBackground">@color/splash_bone_blueprint</item>
+        <item name="android:windowSplashScreenBackground">@color/splash_bone_blueprint</item>
+    </style>
+    <style name="Theme.Inkvault.Starting.BoneSlate">
+        <item name="windowSplashScreenBackground">@color/splash_bone_slate</item>
+        <item name="android:windowSplashScreenBackground">@color/splash_bone_slate</item>
+    </style>
+    <style name="Theme.Inkvault.Starting.MistNight">
+        <item name="windowSplashScreenBackground">@color/splash_mist_night</item>
+        <item name="android:windowSplashScreenBackground">@color/splash_mist_night</item>
+    </style>
+    <style name="Theme.Inkvault.Starting.MistBlueprint">
+        <item name="windowSplashScreenBackground">@color/splash_mist_blueprint</item>
+        <item name="android:windowSplashScreenBackground">@color/splash_mist_blueprint</item>
+    </style>
+    <style name="Theme.Inkvault.Starting.MistSlate">
+        <item name="windowSplashScreenBackground">@color/splash_mist_slate</item>
+        <item name="android:windowSplashScreenBackground">@color/splash_mist_slate</item>
+    </style>
+</resources>

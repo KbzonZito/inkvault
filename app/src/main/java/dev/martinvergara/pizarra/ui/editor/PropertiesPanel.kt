@@ -1,5 +1,21 @@
 package dev.martinvergara.pizarra.ui.editor
 
+import dev.martinvergara.pizarra.ui.dock.penSetNames
+import dev.martinvergara.pizarra.ui.components.NameDialog
+import dev.martinvergara.pizarra.settings.AppSettings
+import dev.martinvergara.pizarra.settings.PenSet
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.foundation.layout.height
+import dev.martinvergara.pizarra.ui.dock.label
+import dev.martinvergara.pizarra.ui.dock.icon
+import dev.martinvergara.pizarra.ui.theme.TintaIcons
+import dev.martinvergara.pizarra.ui.theme.LocalTinta
+import dev.martinvergara.pizarra.render.SceneRenderer
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -55,7 +71,6 @@ import dev.martinvergara.pizarra.editor.ShapeKind
 import dev.martinvergara.pizarra.editor.SelectMode
 import dev.martinvergara.pizarra.editor.Style
 import dev.martinvergara.pizarra.editor.Tool
-import dev.martinvergara.pizarra.render.Colors
 import dev.martinvergara.pizarra.scene.ElementType
 import dev.martinvergara.pizarra.settings.PenPreset
 import dev.martinvergara.pizarra.scene.FontFamily as XFont
@@ -69,10 +84,17 @@ fun PropertiesPanel(
     state: EditorState,
     onClose: () -> Unit,
     redraw: () -> Unit,
+    renderer: SceneRenderer,
     presets: List<PenPreset> = emptyList(),
-    onPresetsChange: (List<PenPreset>) -> Unit = {},
+    onPen: (Int) -> Unit = {},
+    /** The new list and which pen is in the hand. */
+    onPresetsChange: (List<PenPreset>, Int) -> Unit = { _, _ -> },
     recentColors: List<String> = emptyList(),
     onCustomColor: (String) -> Unit = {},
+    sets: List<PenSet> = emptyList(),
+    set: Int = 0,
+    onSet: (Int) -> Unit = {},
+    onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit = {},
 ) {
     var picking by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
 
@@ -84,6 +106,8 @@ fun PropertiesPanel(
         Tool.Text -> setOf(ElementType.TEXT)
         else -> emptySet()
     }
+    // Swatches show the color as it will look on this paper
+    val shownColor: (String) -> Int = { if (state.tool == Tool.Pen) renderer.penColor(it, state.activeStyle.opacity) else renderer.strokeColor(it) }
     val style = state.activeStyle
     val update: ((Style) -> Style) -> Unit = { state.updateStyle(it); redraw() }
     val hasShape = types.any { it in ElementType.shapes }
@@ -94,9 +118,10 @@ fun PropertiesPanel(
     val highlighter = selected.isEmpty() && state.tool == Tool.Pen && state.penKind == PenKind.Highlighter
 
     Surface(
-        shape = RoundedCornerShape(28.dp),
+        shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shadowElevation = 6.dp,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shadowElevation = 14.dp,
         modifier = Modifier.widthIn(max = 520.dp),
     ) {
         Column(
@@ -126,60 +151,33 @@ fun PropertiesPanel(
             }
             // Kind of tool
             if (selected.isEmpty()) when (state.tool) {
-                Tool.Pen -> {
-                    Section(R.string.props_favorites) {
-                        val current = PenPreset(state.penKind == PenKind.Highlighter, style.strokeColor, style.strokeWidth)
-                        presets.forEachIndexed { i, preset ->
-                            PresetChip(
-                                preset,
-                                selected = preset.highlighter == current.highlighter && preset.color.equals(current.color, true) && preset.width == current.width,
-                                onClick = {
-                                    state.penKind = if (preset.highlighter) PenKind.Highlighter else PenKind.Pen
-                                    state.updateStyle { s -> s.copy(strokeColor = preset.color, strokeWidth = preset.width) }
-                                    redraw()
-                                },
-                                onRemove = { onPresetsChange(presets.filterIndexed { j, _ -> j != i }) },
-                            )
-                        }
-                        if (presets.none { it == current } && presets.size < 8) {
-                            ChipBox(false, onClick = { onPresetsChange(presets + current) }) {
-                                Text("+", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.semantics { contentDescription = "add" }.widthIn(min = 18.dp))
-                            }
-                        }
+                Tool.Pen -> StrokeSample(Color(renderer.penColor(style.strokeColor, style.opacity)), style.strokeWidth, renderer.penOpacity(style.opacity) * 100)
+                Tool.Shapes, Tool.Arrow -> Section(R.string.props_kind) {
+                    listOf(ShapeKind.Rectangle to R.string.shape_rectangle, ShapeKind.Ellipse to R.string.shape_ellipse, ShapeKind.Diamond to R.string.shape_diamond).forEach { (k, l) ->
+                        IconChip(k.icon, stringResource(l), state.tool == Tool.Shapes && state.shapeKind == k) { state.tool = Tool.Shapes; state.shapeKind = k }
                     }
-                    Section(R.string.props_kind) {
-                        Chip(stringResource(R.string.pen_pen), state.penKind == PenKind.Pen) { state.penKind = PenKind.Pen }
-                        Chip(stringResource(R.string.pen_highlighter), state.penKind == PenKind.Highlighter) { state.penKind = PenKind.Highlighter }
+                    listOf(LinearKind.Arrow to R.string.linear_arrow, LinearKind.Line to R.string.linear_line).forEach { (k, l) ->
+                        IconChip(k.icon, stringResource(l), state.tool == Tool.Arrow && state.linearKind == k) { state.tool = Tool.Arrow; state.linearKind = k }
                     }
-                }
-                Tool.Shapes -> Section(R.string.props_kind) {
-                    Chip(stringResource(R.string.shape_rectangle), state.shapeKind == ShapeKind.Rectangle) { state.shapeKind = ShapeKind.Rectangle }
-                    Chip(stringResource(R.string.shape_ellipse), state.shapeKind == ShapeKind.Ellipse) { state.shapeKind = ShapeKind.Ellipse }
-                    Chip(stringResource(R.string.shape_diamond), state.shapeKind == ShapeKind.Diamond) { state.shapeKind = ShapeKind.Diamond }
-                }
-                Tool.Arrow -> Section(R.string.props_kind) {
-                    Chip(stringResource(R.string.linear_arrow), state.linearKind == LinearKind.Arrow) { state.linearKind = LinearKind.Arrow }
-                    Chip(stringResource(R.string.linear_line), state.linearKind == LinearKind.Line) { state.linearKind = LinearKind.Line }
                 }
                 else -> {}
             }
 
-            Section(R.string.props_stroke) {
+            ColorSection(R.string.props_stroke) {
                 val palette = if (highlighter) Style.highlighterColors else Style.strokeColors
-                palette.forEach { c -> Swatch(c, style.strokeColor.equals(c, true)) { update { s -> s.copy(strokeColor = c) } } }
+                palette.forEach { c -> Swatch(c, shownColor, style.strokeColor.equals(c, true)) { update { s -> s.copy(strokeColor = c) } } }
                 // Colors picked freely before, and the current one if it's not in the palette
                 (listOf(style.strokeColor) + recentColors).distinctBy { it.lowercase() }
                     .filter { c -> c != "transparent" && palette.none { it.equals(c, true) } }.take(6)
-                    .forEach { c -> Swatch(c, style.strokeColor.equals(c, true)) { update { s -> s.copy(strokeColor = c) } } }
+                    .forEach { c -> Swatch(c, shownColor, style.strokeColor.equals(c, true)) { update { s -> s.copy(strokeColor = c) } } }
                 CustomSwatch { picking = "stroke" }
             }
             if (hasShape || hasFreedraw && selected.isNotEmpty()) {
-                Section(R.string.props_background) {
-                    Style.backgroundColors.forEach { c -> Swatch(c, style.backgroundColor.equals(c, true)) { update { s -> s.copy(backgroundColor = c) } } }
+                ColorSection(R.string.props_background) {
+                    Style.backgroundColors.forEach { c -> Swatch(c, renderer::color, style.backgroundColor.equals(c, true)) { update { s -> s.copy(backgroundColor = c) } } }
                     (listOf(style.backgroundColor) + recentColors).distinctBy { it.lowercase() }
                         .filter { c -> c != "transparent" && Style.backgroundColors.none { it.equals(c, true) } }.take(6)
-                        .forEach { c -> Swatch(c, style.backgroundColor.equals(c, true)) { update { s -> s.copy(backgroundColor = c) } } }
+                        .forEach { c -> Swatch(c, renderer::color, style.backgroundColor.equals(c, true)) { update { s -> s.copy(backgroundColor = c) } } }
                     CustomSwatch { picking = "background" }
                 }
             }
@@ -192,8 +190,52 @@ fun PropertiesPanel(
             }
             if (hasShape || hasLinear || hasFreedraw) {
                 Section(R.string.props_width) {
-                    val widths = if (hasFreedraw && !hasShape && !hasLinear) listOf(0.5, 1.0, 2.0, 4.0) else listOf(1.0, 2.0, 4.0)
+                    val widths = if (hasFreedraw && !hasShape && !hasLinear) PenPreset.widths else listOf(1.0, 2.0, 4.0)
                     widths.forEach { w -> WidthChip(w, style.strokeWidth == w) { update { s -> s.copy(strokeWidth = w) } } }
+                }
+            }
+            if (selected.isEmpty() && state.tool == Tool.Pen) {
+                Section(R.string.props_kind) {
+                    for (kind in PenKind.entries) Chip(stringResource(kind.label), state.penKind == kind) { state.changePenKind(kind); redraw() }
+                }
+                Section(R.string.props_line) {
+                    Chip(stringResource(R.string.line_free), !state.ruler) { state.ruler = false }
+                    Chip(stringResource(R.string.line_straight), state.ruler) { state.ruler = true }
+                }
+                if (sets.isNotEmpty()) {
+                    val names = penSetNames(sets)
+                    var editing by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(-1) }
+                    Section(R.string.pen_sets) {
+                        names.forEachIndexed { i, name ->
+                            // A second tap on the one in use changes its name, like the tools open their options
+                            Chip(name, i == set) { if (i == set) editing = i else onSet(i) }
+                        }
+                        if (sets.size < PenSet.MAX) {
+                            val add = stringResource(R.string.pen_set_add)
+                            ChipBox(false, onClick = { onUpdateSettings { it.addPenSet() } }) { androidx.compose.material3.Icon(TintaIcons.Plus, add, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        }
+                    }
+                    if (editing in sets.indices) {
+                        val i = editing
+                        NameDialog(
+                            stringResource(R.string.pen_set_name), names[i], onDismiss = { editing = -1 }, removeLabel = stringResource(R.string.pen_set_remove),
+                            onRemove = if (sets.size < 2) null else ({ val next = if (i == 0) 1 else 0; onSet(next); onUpdateSettings { it.removePenSet(i) } }),
+                        ) { name -> if (name != names[i]) onUpdateSettings { it.renamePenSet(i, name) } }
+                    }
+                }
+                Section(R.string.props_favorites) {
+                    presets.forEachIndexed { i, preset ->
+                        PresetChip(preset, Color(renderer.penColor(preset.color, if (preset.kind == PenKind.Highlighter) 40.0 else 100.0)), i == state.penIndex, onClick = { onPen(i) }) {
+                            if (presets.size > 1) onPresetsChange(presets.filterIndexed { j, _ -> j != i }, if (state.penIndex > i) state.penIndex - 1 else state.penIndex)
+                        }
+                    }
+                    if (presets.size < PenPreset.MAX) {
+                        val add = stringResource(R.string.pen_add)
+                        // A copy of the one in use, ready to be changed
+                        ChipBox(false, onClick = { presets.getOrNull(state.penIndex)?.let { onPresetsChange(presets + it, presets.size) } }) {
+                            androidx.compose.material3.Icon(TintaIcons.Plus, add, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
                 }
             }
             if (hasShape || hasLinear) {
@@ -266,30 +308,56 @@ fun PropertiesPanel(
     }
 }
 
-/** A saved pen: a stroke sample in its color and width. Tap to use, long-press to remove. */
+/** What the pen draws right now, on the bar's own color. */
+@Composable
+private fun StrokeSample(color: Color, width: Double, opacity: Double) {
+    val shown by animateColorAsState(color, label = "sample")
+    val w by animateDpAsState((width * 4.25).coerceIn(1.5, 26.0).dp, label = "sample width")
+    Canvas(Modifier.fillMaxWidth().height(48.dp)) {
+        val path = androidx.compose.ui.graphics.Path().apply {
+            moveTo(size.width * 0.05f, size.height * 0.68f)
+            cubicTo(size.width * 0.18f, -size.height * 0.1f, size.width * 0.26f, size.height * 0.1f, size.width * 0.3f, size.height * 0.5f)
+            cubicTo(size.width * 0.36f, size.height * 1.1f, size.width * 0.44f, size.height * 0.1f, size.width * 0.54f, size.height * 0.34f)
+            cubicTo(size.width * 0.62f, size.height * 0.56f, size.width * 0.62f, size.height * 0.92f, size.width * 0.74f, size.height * 0.6f)
+            quadraticTo(size.width * 0.84f, size.height * 0.3f, size.width * 0.95f, size.height * 0.5f)
+        }
+        drawPath(path, shown.copy(alpha = (opacity / 100).toFloat()), style = Stroke(w.toPx(), cap = StrokeCap.Round))
+    }
+}
+
+/** A saved pen: a stroke in its color and width. Tap to use, long-press to remove. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun PresetChip(preset: PenPreset, selected: Boolean, onClick: () -> Unit, onRemove: () -> Unit) {
-    val bg by animateColorAsState(if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest, label = "preset")
-    val color = Color(Colors.parse(preset.color))
-    val removeLabel = stringResource(R.string.props_favorite_remove)
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = bg,
-        border = if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
-        modifier = Modifier
-            .clip(RoundedCornerShape(14.dp))
-            .combinedClickable(onClick = onClick, onLongClick = onRemove, onLongClickLabel = removeLabel, role = Role.RadioButton),
+private fun PresetChip(preset: PenPreset, color: Color, selected: Boolean, onClick: () -> Unit, onRemove: () -> Unit) {
+    val shape = LocalTinta.current.control
+    val name = stringResource(R.string.pen_named, stringResource(preset.kind.label), colorName(preset.color))
+    Box(
+        Modifier.clip(shape).border(if (selected) 2.dp else 1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, shape)
+            .combinedClickable(onClick = onClick, onLongClick = onRemove, onLongClickLabel = stringResource(R.string.props_favorite_remove), role = Role.RadioButton)
+            .semantics { contentDescription = name },
     ) {
-        Canvas(Modifier.padding(horizontal = 12.dp, vertical = 14.dp).size(width = 34.dp, height = 16.dp)) {
-            val w = if (preset.highlighter) size.height * 0.9f else (1.5f + preset.width.toFloat() * 2.2f).dp.toPx().coerceAtMost(size.height * 0.6f)
+        Canvas(Modifier.padding(horizontal = 12.dp, vertical = 14.dp).size(width = 34.dp, height = 18.dp)) {
+            val w = if (preset.kind == PenKind.Highlighter) size.height * 0.9f else (1.5f + preset.width.toFloat() * 2.2f).dp.toPx().coerceAtMost(size.height * 0.6f)
             val path = androidx.compose.ui.graphics.Path().apply {
-                moveTo(w / 2, size.height * 0.7f)
-                cubicTo(size.width * 0.3f, -size.height * 0.1f, size.width * 0.6f, size.height * 1.1f, size.width - w / 2, size.height * 0.3f)
+                if (preset.kind == PenKind.Highlighter) {
+                    moveTo(w / 2, size.height / 2); lineTo(size.width - w / 2, size.height / 2)
+                } else {
+                    moveTo(w / 2, size.height * 0.7f)
+                    cubicTo(size.width * 0.3f, -size.height * 0.1f, size.width * 0.6f, size.height * 1.1f, size.width - w / 2, size.height * 0.3f)
+                }
             }
-            drawPath(path, color.copy(alpha = if (preset.highlighter) 0.45f else 1f), style = Stroke(width = w, cap = StrokeCap.Round))
+            drawPath(path, color.copy(alpha = if (preset.kind == PenKind.Highlighter) 0.45f else 1f), style = Stroke(width = w, cap = StrokeCap.Round))
         }
     }
+}
+
+@Composable
+private fun IconChip(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
+    val bg by animateColorAsState(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh, label = "chip")
+    Box(
+        Modifier.size(48.dp).clip(CircleShape).background(bg).selectable(selected, role = Role.RadioButton, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { androidx.compose.material3.Icon(icon, label, Modifier.size(24.dp), tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface) }
 }
 
 /** Spoken names for the palette, so TalkBack does not read hex codes. */
@@ -302,6 +370,9 @@ private val colorNames = mapOf(
     "#ffec99" to R.string.color_light_yellow, "#eebefa" to R.string.color_light_purple, "#99e9f2" to R.string.color_light_teal,
     "#e9ecef" to R.string.color_light_gray, "#fab005" to R.string.color_yellow,
 )
+
+@Composable
+fun colorName(css: String) = colorNames[css.lowercase()]?.let { stringResource(it) } ?: css
 
 private val arrowheads = listOf(
     null to R.string.arrowhead_none,
@@ -324,18 +395,29 @@ private fun Section(title: Int, content: @Composable () -> Unit) {
     }
 }
 
+/** Colors in one row that slides, so the panel covers less of the drawing. */
+@Composable
+private fun ColorSection(title: Int, content: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(stringResource(title), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val scroll = rememberScrollState()
+        Row(
+            Modifier.fillMaxWidth().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+                drawContent()
+                // Fades where there are more
+                val w = 28.dp.toPx()
+                if (scroll.canScrollForward) drawRect(Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), size.width - w, size.width), Offset(size.width - w, 0f), Size(w, size.height), blendMode = BlendMode.DstIn)
+                if (scroll.canScrollBackward) drawRect(Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), 0f, w), Offset.Zero, Size(w, size.height), blendMode = BlendMode.DstIn)
+            }.horizontalScroll(scroll),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+        ) { content() }
+    }
+}
+
 @Composable
 private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
-    val bg by animateColorAsState(if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest, label = "chip")
-    val fg = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = bg,
-        border = if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
-        modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable(role = Role.RadioButton, onClick = onClick),
-    ) {
-        Text(label, style = MaterialTheme.typography.labelLarge, color = fg, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
-    }
+    val fg by animateColorAsState(if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface, label = "chip text")
+    ChipBox(selected, onClick) { Text(label, style = MaterialTheme.typography.labelLarge, color = fg) }
 }
 
 @Composable
@@ -347,15 +429,15 @@ private fun CustomSwatch(onClick: () -> Unit) {
 }
 
 @Composable
-private fun Swatch(css: String, selected: Boolean, onClick: () -> Unit) {
+private fun Swatch(css: String, shownColor: (String) -> Int, selected: Boolean, onClick: () -> Unit) {
     // The selected color shows a ring inside its circle, so nothing grows past the row
     val ring by animateDpAsState(if (selected) 3.dp else 1.dp, label = "swatch")
     val transparent = css == "transparent"
-    val color = Color(Colors.parse(css))
-    val colorName = colorNames[css.lowercase()]?.let { stringResource(it) } ?: css
+    val color = Color(shownColor(css))
+    val colorName = colorName(css)
     Box(
         Modifier
-            .size(36.dp)
+            .size(40.dp)
             .clip(CircleShape)
             .border(ring, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, CircleShape)
             .padding(if (selected) 5.dp else 0.dp)
@@ -374,7 +456,7 @@ private fun Swatch(css: String, selected: Boolean, onClick: () -> Unit) {
 
 @Composable
 private fun WidthChip(width: Double, selected: Boolean, onClick: () -> Unit) {
-    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    val color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
     ChipBox(selected, onClick) {
         Canvas(Modifier.size(width = 28.dp, height = 20.dp)) {
             drawLine(color, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), (width * 1.6).dp.toPx(), StrokeCap.Round)
@@ -384,7 +466,7 @@ private fun WidthChip(width: Double, selected: Boolean, onClick: () -> Unit) {
 
 @Composable
 private fun LineChip(style: String, selected: Boolean, onClick: () -> Unit) {
-    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    val color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
     ChipBox(selected, onClick) {
         Canvas(Modifier.size(width = 32.dp, height = 20.dp)) {
             val effect = when (style) {
@@ -399,19 +481,11 @@ private fun LineChip(style: String, selected: Boolean, onClick: () -> Unit) {
 
 @Composable
 private fun ChipBox(selected: Boolean, onClick: () -> Unit, content: @Composable () -> Unit) {
-    val bg by animateColorAsState(if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest, label = "chip")
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = bg,
-        border = if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
-        modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable(role = Role.RadioButton, onClick = onClick),
-    ) {
-        Box(Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) { content() }
-    }
+    val shape = LocalTinta.current.control
+    val bg by animateColorAsState(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0f), label = "chip")
+    Box(
+        Modifier.heightIn(min = 44.dp).clip(shape).background(bg).border(1.dp, if (selected) bg else MaterialTheme.colorScheme.outlineVariant, shape)
+            .selectable(selected, role = Role.RadioButton, onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) { content() }
 }
-
-@Suppress("unused")
-private val handFont = FontFamily(Font(R.font.excalifont))
-
-@Suppress("unused")
-private fun Stroke.unused() = this

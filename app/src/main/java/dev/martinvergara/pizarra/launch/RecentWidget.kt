@@ -1,5 +1,12 @@
 package dev.martinvergara.pizarra.launch
 
+import dev.martinvergara.pizarra.settings.ThemeMode
+import dev.martinvergara.pizarra.settings.Paper
+import dev.martinvergara.pizarra.settings.Ink
+import dev.martinvergara.pizarra.settings.AppSettings
+import androidx.annotation.RequiresApi
+import android.os.Build
+import android.content.res.ColorStateList
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
@@ -29,7 +36,8 @@ class RecentWidget : AppWidgetProvider() {
             val ids = manager.getAppWidgetIds(ComponentName(app, RecentWidget::class.java))
             if (ids.isEmpty()) return
             AppScope.scope.launch {
-                val recent = SettingsRepository(app).current().recent
+                val settings = SettingsRepository(app).current()
+                val recent = settings.recent
                 val items = withContext(Dispatchers.IO) {
                     recent.asSequence().mapNotNull { uri ->
                         ContentFiles.displayName(app, uri)?.let { uri to splitDrawingName(it).first }
@@ -51,9 +59,24 @@ class RecentWidget : AppWidgetProvider() {
                         )
                     }
                 }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) paint(views, settings)
                 views.setViewVisibility(R.id.widget_empty, if (items.isEmpty()) View.VISIBLE else View.GONE)
                 manager.updateAppWidget(ids, views)
             }
+        }
+
+        /** Paper and ink of the app, for day and night. The wallpaper ink stays with the default blue. */
+        @RequiresApi(Build.VERSION_CODES.S)
+        private fun paint(views: RemoteViews, s: AppSettings) {
+            val day = if (s.themeMode == ThemeMode.Dark) s.nightPaper else s.dayPaper
+            val night = if (s.themeMode == ThemeMode.Light) s.dayPaper else s.nightPaper
+            fun ink(p: Paper) = (if (s.ink == Ink.System) Ink.Blue else s.ink).let { if (p.night) it.night else it.day }
+            fun tint(id: Int, a: Int, b: Int) = views.setColorStateList(id, "setBackgroundTintList", ColorStateList.valueOf(a), ColorStateList.valueOf(b))
+            tint(android.R.id.background, day.sheet, night.sheet)
+            tint(R.id.widget_new, ink(day), ink(night))
+            views.setColorInt(R.id.widget_new, "setTextColor", day.onInk, night.onInk)
+            views.setColorInt(R.id.widget_empty, "setTextColor", day.muted, night.muted)
+            for (row in rows) views.setColorInt(row, "setTextColor", day.text, night.text)
         }
     }
 }

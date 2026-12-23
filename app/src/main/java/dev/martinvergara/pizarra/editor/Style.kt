@@ -8,7 +8,13 @@ import dev.martinvergara.pizarra.scene.RoundnessType
 
 enum class Tool { Select, Pen, Shapes, Arrow, Text, Eraser }
 
-enum class PenKind { Pen, Highlighter }
+enum class PenKind {
+    /** Thick and thin with pressure. */
+    Pen,
+    /** The same width all along, whatever the pressure. */
+    Pencil,
+    Highlighter,
+}
 
 /** How the selection tool picks elements with the pen. */
 enum class SelectMode {
@@ -75,6 +81,7 @@ data class Style(
 
     companion object {
         val pen = Style(strokeWidth = 1.0)
+        val pencil = Style(strokeColor = "#1971c2", strokeWidth = 1.0)
         val highlighter = Style(strokeColor = "#fab005", strokeWidth = 4.0, opacity = 40.0)
 
         /** Reads the style of an element, to show it in the properties panel. */

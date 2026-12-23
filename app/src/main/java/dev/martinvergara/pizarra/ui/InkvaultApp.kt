@@ -22,7 +22,7 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import dev.martinvergara.pizarra.settings.AppSettings
 import dev.martinvergara.pizarra.ui.editor.EditorScreen
-import dev.martinvergara.pizarra.ui.gallery.GalleryScreen
+import dev.martinvergara.pizarra.ui.home.HomeScreen
 import dev.martinvergara.pizarra.ui.settings.SettingsScreen
 import kotlinx.serialization.Serializable
 import dev.martinvergara.pizarra.launch.LaunchRequest
@@ -89,7 +89,7 @@ fun InkvaultApp(
         predictivePopTransitionSpec = { backward() },
         entryProvider = entryProvider {
             entry<GalleryRoute> {
-                GalleryScreen(
+                HomeScreen(
                     onOpen = { backStack.add(EditorRoute(it.uri)) },
                     onNewDrawing = { backStack.add(EditorRoute()) },
                     onOpenSettings = { backStack.add(SettingsRoute) },
@@ -97,7 +97,10 @@ fun InkvaultApp(
                     onUpdateSettings = onUpdateSettings,
                 )
             }
-            entry<EditorRoute> { route ->
+            // The sheet and the bar carry this change; the rest only fades around them
+            entry<EditorRoute>(
+                metadata = NavDisplay.transitionSpec { around() } + NavDisplay.popTransitionSpec { around() } + NavDisplay.predictivePopTransitionSpec { around() },
+            ) { route ->
                 EditorScreen(path = route.path, shared = route.shared, onBack = goBack, onUpdateSettings = onUpdateSettings)
             }
             entry<SettingsRoute> {
@@ -110,6 +113,8 @@ fun InkvaultApp(
     }
     }
 }
+
+private fun around(): ContentTransform = fadeIn(tween(220)) togetherWith fadeOut(tween(180))
 
 private fun forward(): ContentTransform =
     (fadeIn(tween(DURATION, easing = FastOutSlowInEasing)) +

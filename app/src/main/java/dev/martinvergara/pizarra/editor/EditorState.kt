@@ -74,7 +74,12 @@ class EditorState(initial: Scene, val metrics: TextMetrics) {
     var shapeKind by mutableStateOf(ShapeKind.Rectangle)
     var linearKind by mutableStateOf(LinearKind.Arrow)
     var penStyle by mutableStateOf(Style.pen)
+    var pencilStyle by mutableStateOf(Style.pencil)
     var highlighterStyle by mutableStateOf(Style.highlighter)
+    /** Which of the saved pens is in the hand (see PenPreset). */
+    var penIndex by mutableIntStateOf(0)
+    /** Shapes and arrows share a place in the tool bar: the last one used. */
+    var shapeTool by mutableStateOf(Tool.Shapes)
     var style by mutableStateOf(Style())
     /** Partial erases only the touched part of pen strokes; Stroke erases whole elements. */
     var eraserPartial by mutableStateOf(true)
@@ -82,6 +87,8 @@ class EditorState(initial: Scene, val metrics: TextMetrics) {
     /** The eraser draws a loop and erases what it surrounds. */
     var eraserLasso by mutableStateOf(false)
     var snapToGrid = false
+    /** The pen draws straight lines. Lasts while the drawing is open, so nobody finds it on by surprise. */
+    var ruler by mutableStateOf(false)
 
     /** Opened from a newer format than Inkvault knows: look only, until the user chooses to edit. */
     var readOnly by mutableStateOf(false)
@@ -131,7 +138,9 @@ class EditorState(initial: Scene, val metrics: TextMetrics) {
 
     fun cameraSettled() { cameraRevision++ }
 
-    fun fitToContent(width: Int, height: Int, padding: Float) {
+    /** Frames the drawing in the part of the screen the controls leave free ([bottom] is theirs). */
+    fun fitToContent(width: Int, fullHeight: Int, padding: Float, bottom: Float = 0f) {
+        val height = (fullHeight - bottom).coerceAtLeast(fullHeight / 2f)
         val b = scene.bounds()
         if (b == null || b.width <= 0 && b.height <= 0) {
             scale = density
@@ -341,13 +350,28 @@ class EditorState(initial: Scene, val metrics: TextMetrics) {
 
     fun selectionBounds(): Bounds? = selectedElements.map { rotatedBounds(it) }.reduceOrNull { a, b -> a.union(b) }
 
+    /** Look of what the pen draws now. */
+    var currentPenStyle: Style
+        get() = when (penKind) { PenKind.Pen -> penStyle; PenKind.Pencil -> pencilStyle; PenKind.Highlighter -> highlighterStyle }
+        set(value) = when (penKind) { PenKind.Pen -> penStyle = value; PenKind.Pencil -> pencilStyle = value; PenKind.Highlighter -> highlighterStyle = value }
+
+    /** Same color with another kind of pen; the width follows when it would make no sense there. */
+    fun changePenKind(kind: PenKind) {
+        if (kind == penKind) return
+        val from = currentPenStyle
+        val wide = kind == PenKind.Highlighter
+        val width = if (wide != (penKind == PenKind.Highlighter)) (if (wide) Style.highlighter else Style.pen).strokeWidth else from.strokeWidth
+        penKind = kind
+        currentPenStyle = currentPenStyle.copy(strokeColor = from.strokeColor, strokeWidth = width)
+    }
+
     /** Style the properties panel shows: the selection's, or the current tool's. */
     val activeStyle: Style
         get() {
             val first = selectedElements.firstOrNull()
             return when {
                 first != null -> Style.of(first, style)
-                tool == Tool.Pen -> if (penKind == PenKind.Highlighter) highlighterStyle else penStyle
+                tool == Tool.Pen -> currentPenStyle
                 else -> style
             }
         }
@@ -356,8 +380,7 @@ class EditorState(initial: Scene, val metrics: TextMetrics) {
         val sel = selectedElements
         if (sel.isEmpty()) {
             when {
-                tool == Tool.Pen && penKind == PenKind.Highlighter -> highlighterStyle = transform(highlighterStyle)
-                tool == Tool.Pen -> penStyle = transform(penStyle)
+                tool == Tool.Pen -> currentPenStyle = transform(currentPenStyle)
                 else -> style = transform(style)
             }
             return
@@ -904,6 +927,17 @@ class EditorState(initial: Scene, val metrics: TextMetrics) {
 
     companion object {
         const val BOUND_TEXT_PADDING = 5.0
+
+        /** Where a ruled line ends: near a multiple of 45° it goes exactly there. */
+        fun ruled(from: Vec, to: Vec): Vec {
+            val length = dist(from, to)
+            if (length == 0.0) return to
+            val angle = kotlin.math.atan2(to.y - from.y, to.x - from.x)
+            val step = Math.PI / 4
+            val near = Math.round(angle / step) * step
+            if (kotlin.math.abs(angle - near) > Math.toRadians(7.0)) return to
+            return Vec(from.x + kotlin.math.cos(near) * length, from.y + kotlin.math.sin(near) * length)
+        }
 
         /** Where an arrow's label sits: halfway along the arrow. */
         fun labelAnchor(e: Element): Vec {

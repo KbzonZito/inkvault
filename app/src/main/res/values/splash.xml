@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The start screen in the color of the chosen paper (Android 12 and later) -->
+<resources>
+    <color name="splash_white">#F2F3F6</color>
+    <color name="splash_bone">#EFEDE6</color>
+    <color name="splash_mist">#DDE3E8</color>
+    <color name="splash_night">#101217</color>
+    <color name="splash_blueprint">#0A2757</color>
+    <color name="splash_slate">#14231F</color>
+    <color name="splash_white_night">@color/splash_white</color>
+    <color name="splash_white_blueprint">@color/splash_white</color>
+    <color name="splash_white_slate">@color/splash_white</color>
+    <color name="splash_bone_night">@color/splash_bone</color>
+    <color name="splash_bone_blueprint">@color/splash_bone</color>
+    <color name="splash_bone_slate">@color/splash_bone</color>
+    <color name="splash_mist_night">@color/splash_mist</color>
+    <color name="splash_mist_blueprint">@color/splash_mist</color>
+    <color name="splash_mist_slate">@color/splash_mist</color>
+</resources>

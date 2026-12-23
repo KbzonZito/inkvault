@@ -1,6 +1,6 @@
 # Inkvault — Hoja de ruta
 
-> Estado: **v1.0.0-rc.1**, Fases 0–15, 17 y 21 listas (salvo lo marcado ⏳) · Creado: 2026-12-15 · Siguiente: dos semanas de uso con las versiones candidatas y luego la **1.0.0** (ver "Criterios")
+> Estado: **v1.0.0-rc.2**, Fases 0–15, 17, 21 y 22–30 listas (salvo lo marcado ⏳) · Creado: 2026-12-15 · Siguiente: dos semanas de uso con la rc.2 y luego la **1.0.0** (ver "Criterios")
 > Pizarra infinita nativa para Android con S Pen, estilo "a mano", que guarda directo en la bóveda de Obsidian como `.excalidraw.md` y abre los dibujos hechos en escritorio.
 
 Niveles de pensamiento (esfuerzo sugerido para Claude):
@@ -18,7 +18,7 @@ Niveles de pensamiento (esfuerzo sugerido para Claude):
 | Firma | La misma clave de Bookloft: `~/.config/biblioteca/release.p12`, alias `biblioteca`. Se reutiliza `setup-signing.sh` con el repo nuevo como argumento (la clave ya existe, solo sube los secretos). |
 | Nombre | **Inkvault** (2026-12-15). appId `dev.martinvergara.pizarra`, fijo aunque cambie el nombre. La versión de desarrollo es `…pizarra.debug` ("Inkvault Dev") y convive con la instalada. |
 | Idiomas | Inglés (por defecto) y español. Idioma por app (Android 13+) y selector dentro de Ajustes. |
-| Tema | Claro, oscuro y "seguir al sistema"; color dinámico (Material You) o un color semilla a elección. |
+| Tema | Claro, oscuro y "seguir al sistema"; tinta y papel a elección, o la tinta del fondo de pantalla (rediseño Tinta, 2026-12-23). |
 | Pruebas | Primero en los emuladores del Mac ("Telefono" y "Tablet", ya creados para Bookloft), luego APK local en tus equipos. Commits locales → tú confirmas → push/release. |
 
 ## Cómo está verificado el formato `.excalidraw.md`
@@ -134,9 +134,10 @@ Después de la 1.0, cada fase es una versión 1.x y los arreglos van en 1.0.x:
 
 | Versión | Fase |
 | --- | --- |
-| 1.1 | 18 · Tablet con teclado y ratón (los atajos básicos que ya existen siguen en la 1.0) |
-| 1.2 | 19 · Biblioteca, plantillas y fondos |
-| 1.3 | 20 · Presentar y exportar |
+| 1.2 | 18 · Tablet con teclado y ratón (los atajos básicos que ya existen siguen en la 1.0) |
+| 1.3 | 19 · Biblioteca, plantillas y fondos |
+| 1.4 | 20 · Presentar y exportar |
+| 1.x | 28–30 · Mejoras tras el rediseño (ver "Mejoras posibles") |
 | Por decidir | 16 · Escritura a mano → texto. ML Kit necesita internet para bajar el modelo y es software cerrado de Google. Rompe "sin permisos" y no lo acepta IzzyOnDroid. Ver "Pendiente de decidir" |
 
 Si prefieres llegar antes a la 1.0, la Fase 15 puede bajar a la 1.1, salvo las imágenes. Si prefieres una 1.0 más completa, la Fase 18 puede subir antes de la 21.
@@ -148,7 +149,8 @@ Si prefieres llegar antes a la 1.0, la Fase 15 puede bajar a la 1.1, salvo las i
 - [x] Historial de versiones y recuperación tras un cierre funcionando (Fase 17).
 - [ ] Todo lo marcado ⏳ está resuelto o movido a propósito a una 1.x.
 - [ ] Probado en tu Tab S9 y tu S24 Ultra: latencia, rechazo de palma, botón del S Pen, sin línea recta al levantar el lápiz, arranque en menos de 500 ms.
-- [ ] Dos semanas de uso diario con las versiones candidatas sin cierres.
+- [ ] | 1.0.0-rc.2 | 22–30 | Rediseño Tinta y sus mejoras. Las dos semanas de prueba empiezan de nuevo aquí |
+| 1.0.0-rc.1, rc.2… | — | Versiones candidatas: dos con las versiones candidatas sin cierres.
 - [ ] Una actualización desde la v0.1.0 hasta la 1.0 conserva ajustes, favoritos y dibujos.
 - [x] README, guía de uso, privacidad, licencias dentro de la app y donaciones listas (Fase 21).
 - [ ] Accesibilidad revisada: TalkBack, contraste en claro, oscuro y lienzo oscuro, letra al 200 %.
@@ -433,6 +435,176 @@ Lo que hace falta para publicar una 1.0 gratis en GitHub, aparte de las funcione
 
 Decidido el 2026-12-18: no hay versión Pro. Todas las fases, presentes y futuras, quedan gratis en GitHub. Las donaciones (Ko-fi y, si los activas, GitHub Sponsors o Liberapay) se explican en la Fase 21.
 
+## Rediseño: Tinta (Fases 22–27)
+
+Planeado el 2026-12-23. Las apps habían quedado con el mismo estilo, así que Inkvault pasa a tener uno propio, pensado para escribir y hacer diagramas. Dirección elegida: **Tinta**, con los lápices que asoman de la propuesta "Estuche" y el papel cianotipo de "Plano". La referencia visual son las maquetas "Tinta pulida".
+
+**La idea**: casi todo es papel y un solo color, la tinta que elijas. La barra de abajo es la pieza central: navega en el inicio y, al abrir un dibujo, se convierte en las herramientas.
+
+### Reglas que no cambian
+
+- **El rediseño no toca tus archivos.** La tinta, el papel y la trama son solo de la app. No se escriben en el `.md`, y en Obsidian el dibujo se ve como siempre.
+- **No se pierde ninguna función** de la 1.0.0-rc.1. La tabla "Dónde queda cada cosa" es la lista de control.
+- Sin permisos nuevos, en inglés y español, con claro, oscuro y sistema, y con lo principal al alcance del pulgar.
+- Material 3 sigue debajo (diálogos, hojas, campos, accesibilidad), con los colores, formas y letras de Tinta.
+
+### Lo que cambia respecto a la maqueta
+
+Al comparar la maqueta con el código aparecieron estos ajustes:
+
+| Tema | En la maqueta | En la app |
+| --- | --- | --- |
+| Botón de volver en el teléfono | Junto a la barra | En la fila de encima, con deshacer, rehacer, centrar y menú. Con volver al lado, los botones quedarían en 36–44 dp. Así miden al menos 44 dp los lápices y 48 dp las herramientas: 349 dp de barra en los 360 disponibles de una pantalla de 384 dp |
+| Pantallas de menos de 384 dp | No estaba | 2 lápices en vez de 3 |
+| Centrar vista y menú (pegar, imagen, exportar, historial…) | No estaban | Se mantienen, en esa misma fila |
+| Flechas | Dentro de Formas | Igual, pero Formas recuerda la última usada y muestra su icono. Se conservan puntas, codo y etiquetas |
+| Tipo "Lápiz" | Un tercer tipo | Trazo de grosor uniforme, sin presión. Se guarda como un trazo normal con presión constante, así que en Obsidian se ve igual. No imita grafito |
+| Colores de los lápices | Las 6 tintas | La paleta de Excalidraw, los recientes y el selector libre de hoy. La tinta de la interfaz no cambia el color de lo que dibujas |
+| Títulos a mano | Patrick Hand | Excalifont, que ya viene en la app y es la letra de tus dibujos |
+| Barra en la tablet | Abajo | Abajo por defecto, con la opción "Al costado", que es la vertical de hoy |
+
+### Dónde queda cada cosa
+
+| Hoy | En Tinta |
+| --- | --- |
+| Botón de ajustes | Pestaña Estilo; al final, "Ajustes" abre bóveda, lápiz, idioma, datos y acerca de |
+| Botón de buscar | Pestaña Buscar, con el campo abajo y los resultados encima |
+| Botón de ordenar | Tocar otra vez la pestaña Dibujos: orden y vista (destacada, cuadrícula o lista). También en Estilo → Galería |
+| Filtros por carpeta | Pestaña Carpetas; tocar una muestra sus dibujos |
+| Fijados | Siguen arriba en Dibujos; el primero es el destacado |
+| Avisos (cierre, recuperación, bóveda sin acceso, apoyo) y bienvenida | Encima de los dibujos, con el estilo nuevo |
+| Mantener pulsado un dibujo | Igual |
+| Lápices favoritos | Son los lápices de la barra: los primeros 3 en teléfono y 5 en tablet; el resto, en las opciones. El que está en uso siempre se ve |
+| Tocar otra vez la herramienta activa | Igual: abre sus opciones. La misma regla vale ahora para las pestañas |
+| Cuadrícula sí/no | Trama: liso, puntos, cuadros o rayas. El imán sigue aparte |
+| Colores del fondo de pantalla | Una tinta más: "Del sistema" |
+
+### Fases
+
+| Fase | Contenido | Nivel | Estado |
+| --- | --- | --- | --- |
+| 22 | **Base**: tintas, papeles, letras y esquinas en el tema; ajustes nuevos y paso desde los actuales | 🟠 | ✅ |
+| 23 | **Papel en el lienzo**: papeles y tramas en el editor y en las miniaturas, sin tocar los archivos | 🔴, modo plan | ✅ La latencia frente a la rc.1 se mide en tus equipos ⏳ |
+| 24 | **Barra e inicio**: barra flotante, Dibujos, Carpetas y Buscar | 🟠 | ✅ Probado con 0, 1, 4 y 504 dibujos y letra al 160 %. TalkBack ⏳ |
+| 25 | **Editor**: lápices en la barra, herramientas, opciones y el paso de una barra a la otra | 🔴, modo plan | ✅ Dibujar durante la animación de entrada, con lápiz real ⏳ |
+| 26 | **Estilo**: pantalla de personalización con conjuntos y vista previa | 🟡 | ✅ Exportar en un equipo e importar en otro ⏳ |
+| 27 | **Fluidez y cierre**: rendimiento, accesibilidad, arranque, widget y documentación | 🟠 | ✅ salvo mediciones en la Tab S9 y el S24, letra al 200 %, TalkBack y capturas del README ⏳ |
+
+### Fase 22 — Base (🟠)
+
+- `ui/theme/Ink.kt` y `Paper.kt`: 6 tintas y 6 papeles (Blanco, Hueso y Niebla de día; Noche, Cianotipo y Pizarra de noche), cada tinta con su tono claro y oscuro.
+- `Theme.kt`: el esquema de Material se arma con la tinta y el papel en vez de MaterialKolor. "Del sistema" toma el color principal del fondo de pantalla. Se conserva el fundido al cambiar.
+- Letras: Hanken Grotesk para la interfaz y Excalifont para los títulos a mano. Hay que **descargar Hanken Grotesk** (OFL-1.1) y sumarla a la pantalla de licencias.
+- Esquinas: rectas, suaves o redondas, para hojas, tarjetas y botones. La barra siempre es redonda.
+- Ajustes nuevos: tinta, papel de día, papel de noche, trama, títulos, esquinas, vista de la galería, nombres en la barra y posición en tablet.
+- Paso desde la rc.1: el acento elegido pasa a la tinta más cercana, "sin cuadrícula" pasa a Liso y se respetan tema, mano y tema del lienzo. Quien usaba colores del fondo de pantalla empieza en Azul noche.
+- **Listo cuando**: un test confirma 4.5:1 en textos y tintas en las 36 combinaciones, y otro, que los ajustes de la rc.1 pasan bien. Los valores de la maqueta ya cumplen: el más bajo es 4.8:1, violeta sobre cianotipo.
+
+### Fase 23 — Papel en el lienzo (🔴, modo plan)
+
+- El papel se ve solo si el dibujo tiene el fondo blanco de fábrica. Si le pusiste otro color en Obsidian, se respeta.
+- El color sale de un solo lugar (`SceneRenderer.background`), para que lienzo, etiquetas de flechas, puntas huecas y borrador parcial coincidan.
+- En los papeles de noche se mantiene la inversión de colores de Excalidraw. El naranja sobre cianotipo queda en 2.8:1, así que se aclara un poco solo en pantalla los colores que bajen de 3:1.
+- Tramas dibujadas con el zoom, en el mismo paso de 20 que usa el imán. Cuadros y rayas se dibujan con líneas, no punto por punto.
+- Miniaturas con fondo transparente (salvo los dibujos con fondo propio): el papel lo pone la tarjeta, y cambiar de papel no obliga a rehacerlas. Solo se rehacen entre día y noche.
+- Exportar PNG y SVG sigue igual, con el fondo del archivo.
+- **Listo cuando**: un test abre, cambia de papel, guarda y comprueba que el archivo no cambió; la latencia del lápiz es la misma que en la rc.1.
+
+### Fase 24 — Barra e inicio (🟠)
+
+- `ui/dock/InkDock.kt`: barra flotante con 4 pestañas y "+" aparte. La activa crece hasta mostrar su nombre y la gota de tinta se estira de una a otra. Se invierte para zurdos.
+- La gota se dibuja en la fase de dibujo, sin volver a medir la pantalla en cada cuadro.
+- `HomeScreen` reúne las pestañas y recuerda el desplazamiento de cada una. Atrás vuelve a Dibujos antes de salir.
+- Dibujos en tres vistas. Carpetas con hojas apiladas; las carpetas anidadas muestran de cuál vienen. Buscar por nombre y carpeta, con los recientes antes de escribir.
+- `GalleryScreen.kt` se divide: sus 606 líneas mezclan lista, avisos y diálogos.
+- **Listo cuando**: está todo lo de "Dónde queda cada cosa", y funciona con 0, 1 y 500 dibujos, letra al 200 % y TalkBack.
+
+### Fase 25 — Editor (🔴, modo plan)
+
+- **Primero una prueba corta** del paso de barra a barra: `sharedBounds`, que ya se usa de la miniatura al editor. Cada pantalla conserva su barra y el gesto de atrás la acompaña. Plan B si no queda fluido: una sola barra por encima de la navegación.
+- Lápices que asoman y suben al elegirlos, con su color. Mantener pulsado uno lo cambia o lo reordena.
+- `PenPreset` suma el tipo Lápiz sin perder los favoritos guardados. `ToolMemory` sigue recordando la última herramienta.
+- `PropertiesPanel` con la muestra del trazo, colores, grosor y tipo primero; el resto (relleno, trazo, rugosidad, letra, puntas), debajo.
+- Barra de selección, texto, menú, historial y diálogos con el estilo nuevo.
+- La nota rápida abre directo con la barra de herramientas, sin inicio detrás.
+- Se mantiene que la interfaz se atenúe al dibujar.
+- **Listo cuando**: cada opción de la rc.1 se alcanza con los mismos toques o menos, y dibujar durante la animación de entrada no pierde trazos.
+
+### Fase 26 — Estilo (🟡)
+
+- Conjuntos: Clásico, Cuaderno, Cianotipo y Pizarra, más **"Guardar el mío"** para conservar tus combinaciones.
+- Tinta, papel de día y de noche, tema, trama, títulos, esquinas, galería, barra y mano. Todo se aplica al instante; la propia pantalla es la vista previa.
+- En tablet, dos columnas.
+- Exportar e importar ajustes incluye el estilo, para tener lo mismo en la Tab S9 y el S24.
+- **Listo cuando**: exportar en un equipo e importar en otro deja la app igual.
+
+### Fase 27 — Fluidez y cierre (🟠)
+
+- Medir en la Tab S9 y el S24 los cambios de pestaña, abrir y cerrar un dibujo, y desplazar la galería. Meta: menos del 1 % de cuadros tarde a 120 Hz, y arranque bajo 500 ms.
+- Un solo juego de resortes y duraciones para toda la app. Con las animaciones del sistema apagadas, todo cambia sin movimiento.
+- Perfil de arranque actualizado con las pantallas nuevas.
+- Arranque con el color de tu papel (Android 12+), widget e ícono acordes.
+- TalkBack, contraste y letra al 200 % en los cuatro conjuntos.
+- README, capturas, ayuda de gestos y CHANGELOG en inglés y español.
+
+### Cómo se prueba
+
+El trabajo va en la rama `tinta`. La versión de desarrollo ("Inkvault Dev") se instala junto a la rc.1, así las dos semanas de prueba de la 1.0 siguen sin interrupciones. Conviene conectarla a una carpeta de prueba hasta terminar la Fase 23. Cada fase termina con un APK de prueba.
+
+### Versión
+
+Cambiado el 2026-12-23: Tinta y sus mejoras salen en la **1.0.0-rc.2**, y la **1.0.0** ya lleva ese aspecto. La idea anterior era dejarlo para la 1.1, pero quien instale una 1.1 de prueba no podría pasar luego a la 1.0.0. Las dos semanas de prueba empiezan de nuevo con la rc.2. Las Fases 18, 19 y 20 siguen después de la 1.0.
+
+### Lo que salió al implementarlo
+
+- **La galería no se actualizaba al volver de un dibujo.** La lógica es la misma que en la rc.1, así que conviene llevar el arreglo a la 1.0 (`DrawingStore.changes` + `refreshIfChanged`).
+- Abrir un dibujo esperaba a escribir el historial, los recientes y el widget. Ahora eso va después de mostrarlo.
+- "Centrar" dejaba parte del dibujo detrás de la barra. Ahora encuadra en el espacio libre.
+- El papel se comprobó con archivos guardados en papel de noche: el fondo sigue siendo `#ffffff`. El lápiz guarda presión constante de 0.5.
+- **Fluidez en el emulador**, abrir y cerrar un dibujo 4 veces, 3 pasadas: rc.1 con 36–45 % de cuadros tarde y mediana de 42–48 ms; Tinta con 30–33 % y 38–40 ms. Sirve para comparar, no como medida real: la meta del 1 % se comprueba en tus equipos.
+- La primera vuelta al inicio todavía da un tirón (ver Fase 28).
+
+## Mejoras de Tinta
+
+Encontradas al implementar y probar Tinta (2026-12-23), e implementadas para la 1.0.0-rc.2. Falta probarlas con el S Pen en tus equipos ⏳.
+
+### Fase 28 — Pulir Tinta (🟡) ✅
+
+- **Volver al inicio sin tirón**: el inicio se vuelve a componer entero al cerrar un dibujo. Hecho: la lista, los accesos directos y los avisos se actualizan cuando termina la animación. En el emulador, la misma prueba de abrir y cerrar pasó de 30–33 % de cuadros tarde a un 2 % (en otro momento, así que es orientativo).
+- **Resaltador en papel de noche**: el amarillo se ve marrón por la inversión de colores de Excalidraw. Aclararlo solo en pantalla, como ya se hace con los trazos que se pierden.
+- **Ajustes: la bóveda más a mano**: la pantalla abre desde abajo, pensada para una mano, y la bóveda queda arriba del todo. Llevarla al final o darle su propia fila en Estilo.
+- **Lápices de 48 dp en el teléfono**: hoy miden 44 dp de ancho para que quepan tres. Probar con 48 dp en pantallas desde 400 dp.
+- **Colores en una sola fila en el teléfono**: hoy quedan 7 y 2. Una fila que se desplaza deja el panel más bajo y tapa menos dibujo.
+- **Arrastrar los lápices para ordenarlos**, además del menú, y ponerles nombre a los conjuntos guardados.
+- **Ocultar la barra al bajar por la galería** y mostrarla al subir. Opcional, en Estilo.
+
+### Fase 29 — Encontrar y organizar (🟠) ✅
+
+- **Buscar dentro de los dibujos**: el `.md` ya trae el texto en "Text Elements", así que se puede encontrar un diagrama por lo que dice, no solo por su nombre. Es la mejora con más valor de la lista. Necesita un índice local para no releer la bóveda.
+- **Etiquetas de Obsidian**: leer las `tags` del encabezado y filtrar por ellas.
+- **Seleccionar varios dibujos** para moverlos, fijarlos, compartirlos o borrarlos juntos.
+- **Deshacer al borrar o mover**, con un aviso breve abajo, en vez de preguntar antes.
+- **Pellizcar la galería** para cambiar el tamaño de las hojas, y deslizar entre pestañas.
+- **Papel por carpeta**: "Diagramas" en cianotipo y "Clases" en rayas. Se guarda en la app, no en los archivos.
+
+### Fase 30 — Dibujar mejor (🟠) ✅
+
+- **Ajuste rápido del lápiz**: deslizar hacia arriba sobre el lápiz en uso para cambiar el grosor, sin abrir el panel.
+- **Juegos de lápices**: uno para apuntes y otro para diagramas, y cambiar entre ellos manteniendo pulsado un lápiz o desde su panel. Se descartó deslizar a los lados sobre los lápices: choca con arrastrarlos para ordenarlos.
+- **Vista al pasar el S Pen por encima**: un punto con el color y grosor del lápiz antes de tocar.
+- **Compartir con tu papel**: opción al exportar PNG para incluir el papel y la trama. Por defecto sigue el fondo del archivo.
+- **Regla o guía recta**: en las opciones del lápiz, o con Mayús. Se alinea cerca de 0, 45 y 90 grados. Se descartó mantener un dedo apoyado: la palma al escribir podía convertir la letra en líneas.
+
+### Ajustes a fases que ya existían
+
+- **Fase 19**: los fondos de puntos, cuadros, rayas y liso ya están como trama. Queda el color de fondo por dibujo (`viewBackgroundColor`).
+- **Fase 18**: los atajos de herramientas pueden sumar 1–5 para elegir lápiz.
+- **Ideas para más adelante → copias de ajustes en la bóveda**: ahora vale más, porque llevaría el estilo y los lápices de la Tab S9 al S24 sin exportar a mano.
+
+### Lo que salió al implementarlas
+
+- **Insertar una imagen en un dibujo que ya estaba en la bóveda no guardaba el archivo.** La carpeta se calculaba desde el almacenamiento del equipo y no desde la bóveda. También pasaba en la rc.1. Corregido y comprobado en el emulador.
+
 ## Riesgos
 
 | Riesgo | Mitigación |
@@ -441,6 +613,8 @@ Decidido el 2026-12-18: no hay versión Pro. Todas las fases, presentes y futura
 | El esquema de Excalidraw cambia con versiones del plugin | JSON original conservado; tests con archivos reales; campos desconocidos nunca se borran |
 | Obsidian Sync escribe el archivo mientras lo editas | Comparar fecha antes de guardar; ofrecer recargar o copia |
 | Licencias de fuentes | Excalifont y Virgil son OFL-1.1: se pueden incluir con su licencia |
+| El rediseño altera un dibujo o cambia cómo se ve en Obsidian | El papel y la trama nunca se escriben en el archivo; test de ida y vuelta en la Fase 23 |
+| El paso de una barra a la otra no va fluido sobre el lienzo | Prueba corta al empezar la Fase 25, con plan B |
 | Carpetas grandes lentas por SAF | Índice en Room y miniaturas en caché; solo se lee la carpeta elegida |
 
 ## Pendiente de decidir

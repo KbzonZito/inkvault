@@ -14,7 +14,10 @@ data class ToolMemory(
     val shapeKind: String = ShapeKind.Rectangle.name,
     val linearKind: String = LinearKind.Arrow.name,
     val penStyle: Style = Style.pen,
+    val pencilStyle: Style = Style.pencil,
     val highlighterStyle: Style = Style.highlighter,
+    val penIndex: Int = 0,
+    val shapeTool: String = Tool.Shapes.name,
     val style: Style = Style(),
     val eraserPartial: Boolean = true,
     val selectMode: String = SelectMode.Enclose.name,
@@ -26,7 +29,10 @@ data class ToolMemory(
         state.shapeKind = enumValues<ShapeKind>().firstOrNull { it.name == shapeKind } ?: ShapeKind.Rectangle
         state.linearKind = enumValues<LinearKind>().firstOrNull { it.name == linearKind } ?: LinearKind.Arrow
         state.penStyle = penStyle
+        state.pencilStyle = pencilStyle
         state.highlighterStyle = highlighterStyle
+        state.penIndex = penIndex
+        state.shapeTool = if (shapeTool == Tool.Arrow.name) Tool.Arrow else Tool.Shapes
         state.style = style
         state.eraserPartial = eraserPartial
         state.selectMode = enumValues<SelectMode>().firstOrNull { it.name == selectMode } ?: SelectMode.Enclose
@@ -40,7 +46,7 @@ data class ToolMemory(
 
         fun of(state: EditorState) = ToolMemory(
             tool = state.tool.name, penKind = state.penKind.name, shapeKind = state.shapeKind.name, linearKind = state.linearKind.name,
-            penStyle = state.penStyle, highlighterStyle = state.highlighterStyle, style = state.style, eraserPartial = state.eraserPartial,
+            penStyle = state.penStyle, pencilStyle = state.pencilStyle, highlighterStyle = state.highlighterStyle, penIndex = state.penIndex, shapeTool = state.shapeTool.name, style = state.style, eraserPartial = state.eraserPartial,
             selectMode = state.selectMode.name, eraserLasso = state.eraserLasso,
         )
 

@@ -24,6 +24,9 @@ import dev.martinvergara.pizarra.ui.theme.InkvaultTheme
 import dev.martinvergara.pizarra.ui.theme.isDark
 import kotlinx.coroutines.launch
 import dev.martinvergara.pizarra.launch.LaunchRequest
+import dev.martinvergara.pizarra.launch.RecentWidget
+import dev.martinvergara.pizarra.launch.SplashPaper
+import androidx.compose.runtime.LaunchedEffect
 import dev.martinvergara.pizarra.launch.Launches
 import dev.martinvergara.pizarra.launch.PendingShare
 
@@ -75,6 +78,9 @@ open class MainActivity : AppCompatActivity() {
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
                 onDispose {}
             }
+
+            LaunchedEffect(settings.themeMode, settings.dayPaper, settings.nightPaper) { SplashPaper.apply(this@MainActivity, settings) }
+            LaunchedEffect(settings.themeMode, settings.dayPaper, settings.nightPaper, settings.ink) { RecentWidget.refresh(this@MainActivity) }
 
             CompositionLocalProvider(LocalAppSettings provides settings) {
                 InkvaultTheme(settings) {

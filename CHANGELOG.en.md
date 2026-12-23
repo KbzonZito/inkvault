@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+- A new look, **Tinta**: almost everything is paper and a single color, the ink you choose. 6 inks (plus your wallpaper's), 6 papers for day and night, plain, dotted, grid or lined patterns, clean or handwritten titles and three kinds of corners. Four looks are ready to use and you can save your own. Paper and pattern belong to the app only: your files don't change.
+- A floating bar at the bottom with Drawings, Folders, Style and Search. When you open a drawing, it turns into the tools. Tap the active tab again for its options.
+- Your pens stand in the bar and the one in use rises. Hold a pen and drag it to change its place, or let go to remove it. Slide up on the one in use to make it thicker, and down to make it thinner. New Pencil type, with an even width. Arrows and lines are now under Shapes.
+- Drawings as featured, grid or list. Folders have their own tab, and search sits next to the keyboard.
+- On tablets, tools at the bottom or on the side.
+- Search also finds what your drawings say and shows the passage, whatever the accents. Filter by Obsidian tags. The index stays on your device.
+- Select several drawings to pin, move, share as PNG or delete them together. Deleting and moving can be undone from a notice, instead of asking first.
+- Pinch the gallery to change the size of the sheets, and swipe sideways to change tabs. If you like, the bar hides as you scroll down.
+- Paper per folder: hold a folder to give it its own paper and pattern. You can also name your saved looks.
+- Pen sets: one for notes, one for diagrams, and up to four. Hold a pen to switch sets.
+- Straight lines with the pen, which line up by themselves near 0, 45 and 90 degrees (also with Shift). Bringing the S Pen close shows its real color and width.
+- Share a PNG with your paper and pattern, if you like.
+- The highlighter looks yellow, not brown, on night paper.
+- Colors that got lost on dark paper are lightened on screen.
+- Drawings open without waiting for the history to be saved, already framed and clear of the bar.
+- Fixed: coming back from a new or edited drawing, the gallery could still show the old list.
+- Fixed: when you inserted an image into a drawing that was already in the vault, the image file wasn't saved and was gone when you reopened it. The SVG kept next to a drawing also went to the wrong place.
+- Fixed: arrow labels no longer have a white background in dark exports.
+
 ## [1.0.0-rc.1] - 2026-12-18
 
 - Quick to start: a Quick Settings tile, a home screen widget with your latest drawings, app shortcuts (new drawing, last and pinned drawings), and the lock screen note shortcut on devices that have one.

@@ -1,42 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Gallery -->
-    <string name="gallery_title">Inkvault</string>
-    <string name="gallery_subtitle">Sketch by hand, keep it in Obsidian</string>
     <string name="gallery_empty_title">No drawings yet</string>
     <string name="gallery_empty_body">Connect your Obsidian vault to see its drawings, or start drawing right away; drawings stay on this device until you connect one.</string>
     <string name="gallery_connect_vault">Connect vault</string>
     <string name="gallery_new_drawing">New drawing</string>
-    <string name="coming_soon">Coming soon</string>
 
     <!-- Editor -->
     <string name="editor_back">Back to gallery</string>
     <string name="editor_undo">Undo</string>
     <string name="editor_redo">Redo</string>
-    <string name="editor_hint">Pinch to zoom, drag with two fingers to move. Drawing arrives in the next version.</string>
     <string name="editor_reset_view">Reset view</string>
     <string name="tool_select">Select</string>
     <string name="tool_pen">Pen</string>
     <string name="tool_shapes">Shapes</string>
-    <string name="tool_arrow">Arrow</string>
     <string name="tool_text">Text</string>
     <string name="tool_eraser">Eraser</string>
 
     <!-- Settings -->
     <string name="settings">Settings</string>
     <string name="settings_back">Back</string>
-    <string name="settings_appearance">Appearance</string>
     <string name="settings_theme">Theme</string>
     <string name="theme_system">System</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
-    <string name="settings_dynamic_color">Wallpaper colors</string>
-    <string name="settings_dynamic_color_summary">Use the colors of your wallpaper</string>
-    <string name="settings_accent">Accent color</string>
     <string name="settings_language">Language</string>
     <string name="language_system">System</string>
     <string name="settings_hand">Writing hand</string>
-    <string name="settings_hand_summary">Places the buttons where your free hand can reach them</string>
     <string name="hand_right">Right</string>
     <string name="hand_left">Left</string>
     <string name="settings_haptics">Vibration</string>
@@ -83,10 +73,8 @@
     <string name="menu_export_svg">Share as SVG</string>
     <string name="menu_fit">Fit drawing to screen</string>
     <string name="menu_gestures">Two fingers move and zoom. Tap with two fingers to undo, three to redo. Hold the S Pen button to erase. Hold the pen still at the end of a stroke to make it a clean shape. Tap the selected tool again for its options.</string>
-    <string name="menu_hide_grid">Hide grid</string>
     <string name="menu_rename">Rename</string>
     <string name="menu_select_all">Select all</string>
-    <string name="menu_show_grid">Show grid</string>
     <string name="pen_highlighter">Highlighter</string>
     <string name="pen_pen">Pen</string>
     <string name="props_align">Align</string>
@@ -114,14 +102,10 @@
     <string name="status_saved">Saved</string>
     <string name="status_saving">Saving…</string>
     <string name="text_placeholder">Type something</string>
-    <string name="gallery_vault">Vault: %1$s</string>
     <string name="gallery_search">Search drawings</string>
-    <string name="action_close">Close</string>
     <string name="action_cancel">Cancel</string>
-    <string name="delete_title">Delete “%1$s”?</string>
-    <string name="delete_body">It moves to the vault’s .trash folder, like Obsidian’s own trash.</string>
     <string name="onboarding_title">Welcome to Inkvault</string>
-    <string name="onboarding_body">Draw with the S Pen; fingers move and zoom the canvas. Tap the selected tool again for colors and sizes. Connect your Obsidian vault in Settings to keep every drawing next to your notes.</string>
+    <string name="onboarding_body">Draw with the S Pen; fingers move and zoom the canvas. Tap the selected tool again for colors and sizes. Connect your Obsidian vault in Style to keep every drawing next to your notes.</string>
     <string name="onboarding_ok">Got it</string>
     <string name="gallery_empty_vault">Drawings in your vault appear here. Start one with New drawing.</string>
     <string name="settings_vault">Obsidian vault</string>
@@ -146,8 +130,6 @@
     <string name="settings_canvas">Canvas</string>
     <string name="settings_canvas_theme">Canvas colors</string>
     <string name="canvas_follow">Follow app</string>
-    <string name="settings_grid">Dot grid</string>
-    <string name="settings_grid_summary">A light guide on the canvas; not saved in the drawing</string>
     <string name="settings_auto_hide">Fade controls while drawing</string>
     <string name="settings_auto_hide_summary">Keeps buttons out of sight of the stroke</string>
     <string name="settings_support">Buy me a coffee</string>
@@ -159,8 +141,8 @@
     <string name="select_touch">Anything the loop touches</string>
     <string name="select_brush">Paint over</string>
     <string name="select_finger_hint">With any tool, tap with a finger to select, and drag a selected item to move it.</string>
-    <string name="props_favorites">Favorite pens</string>
-    <string name="props_favorite_remove">Remove favorite</string>
+    <string name="props_favorites">Your pens</string>
+    <string name="props_favorite_remove">Remove pen</string>
     <string name="action_copy">Copy</string>
     <string name="copied">Copied. Paste it here or in Excalidraw</string>
     <string name="menu_paste">Paste</string>
@@ -178,7 +160,6 @@
     <string name="sort_recent">Recently edited</string>
     <string name="sort_name">Name</string>
     <string name="sort_oldest">Oldest first</string>
-    <string name="folder_all">All</string>
     <string name="folder_root">Vault root</string>
     <string name="action_pin">Pin to top</string>
     <string name="action_unpin">Unpin</string>
@@ -294,18 +275,20 @@
     <string name="help_title">Gestures &amp; shortcuts</string>
     <string name="help_pen">Pen</string>
     <string name="help_pen_draw">Draw and write</string>
-    <string name="help_pen_draw_how">With the pen tool, just draw. Pressure changes the line width.</string>
+    <string name="help_pen_draw_how">Pick one of the pens in the bar and draw. With the pen, pressure changes the line width; with the pencil it stays even.</string>
+    <string name="help_pen_yours">Your pens</string>
+    <string name="help_pen_yours_how">Tap the pen you are holding for its color, width and type. Hold one and drag it to change its place, or let go for its menu. Pen sets are in the same options.</string>
     <string name="help_pen_shape">Neat shapes</string>
     <string name="help_pen_shape_how">Draw a shape and hold the pen still at the end: it becomes a clean rectangle, ellipse, triangle, line or arrow.</string>
     <string name="help_pen_button">Pen button</string>
-    <string name="help_pen_button_how">Hold it while drawing to erase or select (choose which in Settings).</string>
+    <string name="help_pen_button_how">Hold it while drawing to erase or select (choose which in Style, then the last button).</string>
     <string name="help_pen_double">Double press</string>
     <string name="help_pen_double_how">Press the button twice while hovering to undo.</string>
     <string name="help_fingers">Fingers</string>
     <string name="help_finger_move">Move and zoom</string>
     <string name="help_finger_move_how">One finger pans, two fingers pan and zoom. The frame button at the bottom fits the whole drawing.</string>
     <string name="help_finger_select">Select</string>
-    <string name="help_finger_select_how">Tap an element with your finger to select it and drag it to move it. With the selection tool, drag on empty space to select an area. Until you use the pen, fingers draw too (Settings → Who draws).</string>
+    <string name="help_finger_select_how">Tap an element with your finger to select it and drag it to move it. With the selection tool, drag on empty space to select an area. Until you use the pen, fingers draw too (Who draws, in the settings under Style).</string>
     <string name="help_finger_undo">Undo and redo</string>
     <string name="help_finger_undo_how">Tap with two fingers to undo, with three to redo.</string>
     <string name="help_diagrams">Diagrams</string>
@@ -327,4 +310,126 @@
     <string name="licenses_intro">Inkvault is free software (GPL-3.0) and is built on these projects. Tap one to read its license.</string>
     <string name="link_copied">Link copied: paste it in a note</string>
     <string name="info_copied">Copied</string>
+
+    <!-- Tinta: home, style and pens -->
+    <string name="tab_drawings">Drawings</string>
+    <string name="tab_folders">Folders</string>
+    <string name="tab_style">Style</string>
+    <string name="tab_search">Search</string>
+    <string name="gallery_view">View</string>
+    <string name="view_featured">Featured</string>
+    <string name="view_grid">Grid</string>
+    <string name="view_list">List</string>
+    <string name="folder_show_all">Show all drawings</string>
+    <string name="folder_inside">%1$s · in %2$s</string>
+    <string name="folders_empty">Folders with drawings will show up here.</string>
+    <string name="search_hint">Type a name, a folder or any word written in a drawing.</string>
+    <string name="search_nothing">No drawing matches.</string>
+    <string name="search_clear">Clear</string>
+    <string name="style_looks">Looks</string>
+    <string name="style_ink">Ink</string>
+    <string name="style_day_paper">Day paper</string>
+    <string name="style_night_paper">Night paper</string>
+    <string name="style_pattern">Pattern</string>
+    <string name="style_titles">Titles</string>
+    <string name="titles_clean">Clean</string>
+    <string name="titles_hand">By hand</string>
+    <string name="style_corners">Corners</string>
+    <string name="corners_straight">Straight</string>
+    <string name="corners_soft">Soft</string>
+    <string name="corners_round">Round</string>
+    <string name="style_gallery">Gallery</string>
+    <string name="style_bar">Bar</string>
+    <string name="bar_named">With name</string>
+    <string name="bar_icons">Icons only</string>
+    <string name="style_tools">Tools on the tablet</string>
+    <string name="tools_bottom">At the bottom</string>
+    <string name="tools_side">On the side</string>
+    <string name="style_all_settings">Vault, pen, language and more</string>
+    <string name="pattern_plain">Plain</string>
+    <string name="pattern_dots">Dots</string>
+    <string name="pattern_grid">Grid</string>
+    <string name="pattern_lines">Lines</string>
+    <string name="paper_white">White</string>
+    <string name="paper_bone">Bone</string>
+    <string name="paper_mist">Mist</string>
+    <string name="paper_night">Night</string>
+    <string name="paper_blueprint">Blueprint</string>
+    <string name="paper_slate">Slate</string>
+    <string name="ink_blue">Midnight blue</string>
+    <string name="ink_black">Black</string>
+    <string name="ink_green">Bottle green</string>
+    <string name="ink_crimson">Crimson</string>
+    <string name="ink_violet">Violet</string>
+    <string name="ink_copper">Copper</string>
+    <string name="ink_system">Wallpaper</string>
+    <string name="look_classic">Classic</string>
+    <string name="look_notebook">Notebook</string>
+    <string name="look_cyanotype">Blueprint</string>
+    <string name="look_chalkboard">Chalkboard</string>
+    <string name="look_mine">Mine %1$d</string>
+    <string name="look_save">Save this look</string>
+    <string name="look_remove">Remove look</string>
+    <string name="look_remove_hint">Hold one of yours to rename or remove it.</string>
+    <string name="pen_pencil">Pencil</string>
+    <string name="pen_named">%1$s, %2$s</string>
+    <string name="pen_arrange">Move, remove or change set</string>
+    <string name="pen_move_back">Move back</string>
+    <string name="pen_move_on">Move forward</string>
+    <string name="pen_add">Add a pen</string>
+    <plurals name="drawing_count">
+        <item quantity="one">%d drawing</item>
+        <item quantity="other">%d drawings</item>
+    </plurals>
+
+    <!-- Finding, organizing and drawing better -->
+    <string name="select_done">Stop selecting</string>
+    <string name="action_select_more">Select several</string>
+    <string name="done_deleted">“%1$s” is in the trash</string>
+    <string name="done_moved">“%1$s” moved to %2$s</string>
+    <string name="folder_paper">Folder’s paper</string>
+    <string name="folder_paper_title">Paper of %1$s</string>
+    <string name="folder_paper_own">Its own</string>
+    <string name="folder_paper_same">Same as the rest</string>
+    <string name="folder_paper_note">It only changes how Inkvault shows them. The files stay the same.</string>
+    <string name="gallery_size">Size</string>
+    <string name="size_small">Small</string>
+    <string name="size_medium">Medium</string>
+    <string name="size_large">Large</string>
+    <string name="bar_hides">Hides on scroll</string>
+    <string name="bar_stays">Always there</string>
+    <string name="look_name">Name of the look</string>
+    <string name="look_edit">Rename or remove</string>
+    <string name="props_line">Line</string>
+    <string name="line_free">Freehand</string>
+    <string name="line_straight">Straight</string>
+    <string name="editor_ruler_off">Back to freehand lines</string>
+    <string name="pen_sets">Pen sets</string>
+    <string name="pen_set_notes">Notes</string>
+    <string name="pen_set_diagrams">Diagrams</string>
+    <string name="pen_set_numbered">Set %1$d</string>
+    <string name="pen_set_add">Add a set</string>
+    <string name="pen_set_name">Name of the set</string>
+    <string name="pen_set_remove">Remove</string>
+    <string name="menu_export_paper">PNG with your paper</string>
+    <string name="help_pen_width">Width in one move</string>
+    <string name="help_pen_width_how">Slide up on the pen you are holding to make it thicker, and down to make it thinner.</string>
+    <string name="help_pen_ruler">Straight lines</string>
+    <string name="help_pen_ruler_how">In the pen’s options, choose Straight under Line. Near horizontal, vertical or 45° it lines up by itself.</string>
+    <plurals name="selected_count">
+        <item quantity="one">%d selected</item>
+        <item quantity="other">%d selected</item>
+    </plurals>
+    <plurals name="done_deleted_many">
+        <item quantity="one">%d drawing is in the trash</item>
+        <item quantity="other">%d drawings are in the trash</item>
+    </plurals>
+    <plurals name="done_moved_many">
+        <item quantity="one">%1$d drawing moved to %2$s</item>
+        <item quantity="other">%1$d drawings moved to %2$s</item>
+    </plurals>
+    <plurals name="move_title_many">
+        <item quantity="one">Move %d drawing to</item>
+        <item quantity="other">Move %d drawings to</item>
+    </plurals>
 </resources>
