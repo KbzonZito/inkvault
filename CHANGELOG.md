@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.0.0-rc.2] - 2026-12-23
+
 - Aspecto nuevo, **Tinta**: casi todo es papel y un solo color, la tinta que elijas. 6 tintas (más la de tu fondo de pantalla), 6 papeles de día y de noche, tramas lisa, de puntos, cuadros o rayas, títulos limpios o a mano y tres tipos de esquinas. Hay cuatro conjuntos listos y puedes guardar los tuyos. Papel y trama son solo de la app: tus archivos no cambian.
 - Barra flotante abajo con Dibujos, Carpetas, Estilo y Buscar. Al abrir un dibujo se convierte en las herramientas. Toca otra vez la pestaña activa para ver sus opciones.
 - Tus lápices están en la barra y el que usas asoma. Mantén pulsado uno y arrástralo para cambiarlo de sitio, o suéltalo para quitarlo. Desliza hacia arriba sobre el que usas para hacerlo más grueso, y hacia abajo para afinarlo. Nuevo tipo Lápiz, de grosor parejo. Las flechas y líneas están ahora en Formas.

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.0.0-rc.2] - 2026-12-23
+
 - A new look, **Tinta**: almost everything is paper and a single color, the ink you choose. 6 inks (plus your wallpaper's), 6 papers for day and night, plain, dotted, grid or lined patterns, clean or handwritten titles and three kinds of corners. Four looks are ready to use and you can save your own. Paper and pattern belong to the app only: your files don't change.
 - A floating bar at the bottom with Drawings, Folders, Style and Search. When you open a drawing, it turns into the tools. Tap the active tab again for its options.
 - Your pens stand in the bar and the one in use rises. Hold a pen and drag it to change its place, or let go to remove it. Slide up on the one in use to make it thicker, and down to make it thinner. New Pencil type, with an even width. Arrows and lines are now under Shapes.
